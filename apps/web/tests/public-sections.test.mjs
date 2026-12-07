@@ -173,13 +173,24 @@ test("a 5xx is retried once through a cold start", async () => {
 });
 
 test("404 and malformed payloads are not retried", async () => {
-  const missing = loadResumeServer(async () =>
-    Response.json({ detail: "Portfolio not published" }, { status: 404 })
-  );
+  const missingCalls = [];
+  const missing = loadResumeServer(async (url) => {
+    missingCalls.push(url);
+    return Response.json(
+      { detail: "Portfolio not published" },
+      { status: 404 }
+    );
+  });
   assert.equal((await missing.getAboutState(null)).status, "missing");
+  assert.equal(missingCalls.length, 1);
 
-  const malformed = loadResumeServer(async () => ({ id: 1 }));
+  const malformedCalls = [];
+  const malformed = loadResumeServer(async (url) => {
+    malformedCalls.push(url);
+    return Response.json({ id: 1 }, { status: 200 });
+  });
   assert.equal((await malformed.getAboutState(null)).status, "unavailable");
+  assert.equal(malformedCalls.length, 1);
 });
 
 test("loadPublicResumeSections assembles the five section payloads", async () => {
