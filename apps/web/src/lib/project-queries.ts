@@ -25,6 +25,7 @@ import {
   type ProfileImageKind,
   validateScreenshotFile,
 } from "@/lib/avatar";
+import { PROFILE_IMAGE_REQUEST_TIMEOUT_MS } from "@/lib/api";
 
 export const PROJECTS_QUERY_KEY = ["projects"];
 export const RESUME_QUERY_KEY = ["resume"];
@@ -976,7 +977,10 @@ async function profileImageRequest(
   body?: FormData
 ): Promise<ApiProfile> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeout = setTimeout(
+    () => controller.abort(),
+    PROFILE_IMAGE_REQUEST_TIMEOUT_MS
+  );
   try {
     const headers: Record<string, string> = {
       "X-Requested-With": "online-resume-admin",
@@ -1009,7 +1013,7 @@ async function profileImageRequest(
     return (await response.json()) as ApiProfile;
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw new ApiError(502, failure(502));
+    throw new ApiError(502, resumeFailure(502));
   } finally {
     clearTimeout(timeout);
   }

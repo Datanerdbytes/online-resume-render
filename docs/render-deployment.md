@@ -124,11 +124,15 @@ dashboard — no code or Blueprint changes are required.
 
 The API service cold-starts in 20-60 seconds, while the web app's first
 server-side fetch attempt times out after 8 seconds. To keep a cold start
-from breaking a visit, the web app's server-side API reads
-(`fetchWakingApi` in `apps/web/src/lib/api.ts`) retry once after a short
-pause with a 60-second timeout, so the page waits through the cold start
-instead of rendering the "temporarily unavailable" fallback. The fallback
-still appears if the API stays unreachable past that single wake attempt.
+from breaking a visit, the web app's server-side API calls
+(`fetchWakingApi` in `apps/web/src/lib/api.ts`, plus the wake retry inside
+`fetchBackend` in `apps/web/src/lib/auth.ts` and the image proxy in
+`apps/web/src/lib/profile-image-proxy.ts`) retry once after a short pause
+with a 60-second timeout, so the page waits through the cold start instead
+of rendering the "temporarily unavailable" fallback. This covers public
+reads, the authenticated draft reads behind the admin editor and preview,
+and the avatar/banner/screenshot image routes. The fallback still appears
+if the API stays unreachable past that single wake attempt.
 
 The active keep-alive is an external pinger: a free cron-job.org account
 runs a job titled "keep-alive api" that requests

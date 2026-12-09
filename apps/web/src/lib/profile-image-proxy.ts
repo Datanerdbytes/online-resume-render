@@ -1,9 +1,47 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { validateMutation, readAdminToken } from "@/lib/auth";
-import { API_BASE_URL } from "@/lib/api";
+import {
+  API_BASE_URL,
+  COLD_START_RETRY_DELAY_MS,
+  COLD_START_WAKE_TIMEOUT_MS,
+} from "@/lib/api";
 import { AVATAR_UPLOAD_MAX_BYTES } from "@/lib/avatar";
 
 const UPSTREAM_TIMEOUT_MS = 10000;
+
+// GET/PUT/DELETE here are idempotent, so a single wake retry on network
+// failure or gateway 5xx can wait out a Render cold start instead of
+// surfacing "service unavailable" to the editor.
+async function wakeFetch(
+  url: string | URL,
+  init: RequestInit
+): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+  } catch {
+    await new Promise((resolve) =>
+      setTimeout(resolve, COLD_START_RETRY_DELAY_MS)
+    );
+    return fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(COLD_START_WAKE_TIMEOUT_MS),
+    });
+  }
+  if (response.status >= 500) {
+    await new Promise((resolve) =>
+      setTimeout(resolve, COLD_START_RETRY_DELAY_MS)
+    );
+    return fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(COLD_START_WAKE_TIMEOUT_MS),
+    });
+  }
+  return response;
+}
 
 export function createProfileImageHandlers(
   apiPath: string,
@@ -11,9 +49,6 @@ export function createProfileImageHandlers(
   { maxUploadBytes = AVATAR_UPLOAD_MAX_BYTES }: { maxUploadBytes?: number } = {}
 ) {
   async function GET(req: NextRequest) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
-
     try {
       const headers = new Headers();
       const token = await readAdminToken();
@@ -32,11 +67,10 @@ export function createProfileImageHandlers(
       const version = new URL(req.url).searchParams.get("v");
       if (version) upstreamUrl.searchParams.set("v", version);
 
-      const upstream = await fetch(upstreamUrl, {
+      const upstream = await wakeFetch(upstreamUrl, {
         method: "GET",
         headers,
         cache: "no-store",
-        signal: controller.signal,
       });
 
       if (upstream.status === 304) {
@@ -92,8 +126,6 @@ export function createProfileImageHandlers(
         { detail: `${imageLabel} service unavailable` },
         { status: 503, headers: { "Cache-Control": "no-store" } }
       );
-    } finally {
-      clearTimeout(timeout);
     }
   }
 
@@ -116,9 +148,6 @@ export function createProfileImageHandlers(
         { status: 401, headers: { "Cache-Control": "no-store" } }
       );
     }
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
 
     try {
       const method = req.method;
@@ -161,12 +190,10 @@ export function createProfileImageHandlers(
         body = arrayBuffer;
       }
 
-      const upstream = await fetch(`${API_BASE_URL}${apiPath}`, {
+      const upstream = await wakeFetch(`${API_BASE_URL}${apiPath}`, {
         method,
         headers,
         body,
-        signal: controller.signal,
-        cache: "no-store",
       });
 
       if (method === "DELETE") {
@@ -185,8 +212,6 @@ export function createProfileImageHandlers(
         { detail: `${imageLabel} service unavailable` },
         { status: 503, headers: { "Cache-Control": "no-store" } }
       );
-    } finally {
-      clearTimeout(timeout);
     }
   }
 

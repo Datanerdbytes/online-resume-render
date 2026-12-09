@@ -30,14 +30,24 @@ function imageProxy(path, fetch, token = "test-owner-token", maxUploadBytes) {
           readAdminToken: async () => token,
           validateMutation: () => null,
         };
-      if (id === "@/lib/api") return { API_BASE_URL: "https://api.test" };
+      if (id === "@/lib/api")
+        return {
+          API_BASE_URL: "https://api.test",
+          COLD_START_RETRY_DELAY_MS: 3000,
+          COLD_START_WAKE_TIMEOUT_MS: 60000,
+        };
       if (id === "@/lib/avatar") return { AVATAR_UPLOAD_MAX_BYTES: 2162688 };
       throw new Error(`Unexpected import: ${id}`);
     },
     URL,
     Headers,
     AbortController,
-    setTimeout,
+    AbortSignal,
+    // Immediate execution keeps retry tests fast while still exercising
+    // the wake delay between the two attempts.
+    setTimeout: (callback) => {
+      callback();
+    },
     clearTimeout,
     fetch,
   });
@@ -141,4 +151,59 @@ test("the screenshot endpoint opts into a larger upload bound for GIFs", async (
   );
   assert.equal(response.status, 200);
   assert.equal(upstreamBodyLength, 3 * 1024 * 1024);
+});
+
+test("a network failure during upload is retried once through a cold start", async () => {
+  const calls = [];
+  const proxy = imageProxy(
+    "/api/v1/resume/profile/avatar",
+    async (url, init) => {
+      calls.push(init);
+      if (calls.length === 1) throw new Error("gateway timeout");
+      return Response.json({ id: 1, name: "Test", headline: "H" });
+    }
+  );
+  const response = await proxy.PUT(
+    new Request("https://site.test/image", {
+      method: "PUT",
+      headers: { "content-type": "multipart/form-data; boundary=x" },
+      body: new Uint8Array(16),
+    })
+  );
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 2);
+});
+
+test("a 5xx during upload is retried once, then surfaced honestly", async () => {
+  const calls = [];
+  const proxy = imageProxy("/api/v1/resume/profile/avatar", async () => {
+    calls.push(1);
+    return Response.json({ detail: "waking up" }, { status: 503 });
+  });
+  const response = await proxy.PUT(
+    new Request("https://site.test/image", {
+      method: "PUT",
+      headers: { "content-type": "multipart/form-data; boundary=x" },
+      body: new Uint8Array(16),
+    })
+  );
+  assert.equal(response.status, 503);
+  assert.equal(calls.length, 2);
+});
+
+test("4xx upload responses are definitive and not retried", async () => {
+  const calls = [];
+  const proxy = imageProxy("/api/v1/resume/profile/avatar", async () => {
+    calls.push(1);
+    return Response.json({ detail: "Unsupported media type" }, { status: 415 });
+  });
+  const response = await proxy.PUT(
+    new Request("https://site.test/image", {
+      method: "PUT",
+      headers: { "content-type": "multipart/form-data; boundary=x" },
+      body: new Uint8Array(16),
+    })
+  );
+  assert.equal(response.status, 415);
+  assert.equal(calls.length, 1);
 });
