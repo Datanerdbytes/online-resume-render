@@ -2,6 +2,10 @@ import "server-only";
 
 import { getNeonAuth } from "@/lib/auth/server";
 import { NextResponse } from "next/server";
+import {
+  COLD_START_RETRY_DELAY_MS,
+  COLD_START_WAKE_TIMEOUT_MS,
+} from "@/lib/api";
 
 const REQUEST_TIMEOUT_MS = 8000;
 const CUSTOM_HEADER_VALUE = "online-resume-admin";
@@ -111,13 +115,42 @@ export async function fetchBackend(
 ): Promise<BackendResult> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  try {
-    const base = process.env.API_BASE_URL || "http://localhost:8000";
-    const response = await fetch(`${base}${path}`, {
+  const base = process.env.API_BASE_URL || "http://localhost:8000";
+  // One wake retry mirrors the public reads: admin pages block on these
+  // fetches server-side, and a Render cold start takes 20-60 s while the
+  // deadline here is only 8 s. Retries only when the API looks asleep.
+  async function attempt(): Promise<Response> {
+    return fetch(`${base}${path}`, {
       ...init,
       signal: controller.signal,
       cache: "no-store",
     });
+  }
+  try {
+    let response: Response;
+    try {
+      response = await attempt();
+    } catch (error) {
+      if (controller.signal.aborted) throw error;
+      await new Promise((resolve) =>
+        setTimeout(resolve, COLD_START_RETRY_DELAY_MS)
+      );
+      response = await fetch(`${base}${path}`, {
+        ...init,
+        signal: AbortSignal.timeout(COLD_START_WAKE_TIMEOUT_MS),
+        cache: "no-store",
+      });
+    }
+    if (response.status >= 500) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, COLD_START_RETRY_DELAY_MS)
+      );
+      response = await fetch(`${base}${path}`, {
+        ...init,
+        signal: AbortSignal.timeout(COLD_START_WAKE_TIMEOUT_MS),
+        cache: "no-store",
+      });
+    }
     if (!response.ok) {
       if ([400, 401, 403, 404, 409, 429, 503].includes(response.status)) {
         const detail: Record<number, string> = {

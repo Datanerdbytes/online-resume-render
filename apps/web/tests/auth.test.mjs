@@ -9,6 +9,31 @@ import ts from "typescript";
 const require = createRequire(import.meta.url);
 const { NextResponse } = require("next/server");
 
+// The harness defers timer callbacks; the cold-start wake delay inside
+// fetchBackend queues one that must fire while the request is pending.
+// Timers queued before the call (the upstream abort deadline) stay armed,
+// and the loop continues until the awaited work settles so timers queued
+// on later microtasks (the wake retry) are reached too.
+async function drainTimers(h, pending) {
+  const skip = new Set(h.timers.keys());
+  let settled = false;
+  // The caller owns pending's fate; this tracker promise must not surface
+  // its rejection as unhandled.
+  pending
+    .catch(() => undefined)
+    .finally(() => {
+      settled = true;
+    });
+  while (!settled) {
+    const snapshot = [...h.timers.entries()].filter(([id]) => !skip.has(id));
+    for (const [id, callback] of snapshot) {
+      h.timers.delete(id);
+      callback();
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
 // Exercise the actual TS helpers/handlers with only the framework request cookie
 // store and upstream transport replaced. No new test framework or browser bypass.
 function harness(options = {}) {
@@ -114,6 +139,8 @@ function harness(options = {}) {
           if (id === "@/lib/api")
             return {
               API_BASE_URL: "http://api.test",
+              COLD_START_RETRY_DELAY_MS: 3000,
+              COLD_START_WAKE_TIMEOUT_MS: 60000,
               fetchProjects: async () => {
                 throw new Error("fetchProjects not used by handler tests");
               },
@@ -129,6 +156,7 @@ function harness(options = {}) {
         TextEncoder,
         TextDecoder,
         AbortController,
+        AbortSignal,
         fetch: (...args) => upstream(...args),
         setTimeout: (callback) => {
           const id = ++nextTimer;
@@ -200,11 +228,55 @@ test("upstream network errors, invalid JSON and HTTP 500 remain generic outages"
     async () => new Response("private detail", { status: 500 }),
   ]) {
     h.setFetch(fetch);
-    const result = await h.auth.verifyIdentityViaBackend("test-token");
+    const pending = h.auth.verifyIdentityViaBackend("test-token");
+    await drainTimers(h, pending);
+    const result = await pending;
     assert.equal(result.error.status, 502);
     assert.equal(JSON.stringify(result).includes("private"), false);
     assert.equal(h.timers.size, 0);
   }
+});
+
+test("a network failure is retried once through a cold start", async () => {
+  const h = harness();
+  const attempts = [];
+  h.setFetch(async () => {
+    attempts.push(1);
+    if (attempts.length === 1) throw new Error("gateway timeout");
+    return Response.json({
+      owner_id: "owner",
+      authenticated: true,
+      expires_at: expires(),
+    });
+  });
+  const pending = h.auth.verifyIdentityViaBackend("test-token");
+  await drainTimers(h, pending);
+  const result = await pending;
+  assert.equal(result.error, null);
+  assert.equal(attempts.length, 2);
+});
+
+test("a 5xx is retried once through a cold start", async () => {
+  const h = harness();
+  let attempts = 0;
+  h.setFetch(async () => {
+    attempts++;
+    return new Response("waking up", { status: 503 });
+  });
+  const pending = h.auth.verifyIdentityViaBackend("test-token");
+  await drainTimers(h, pending);
+  const result = await pending;
+  assert.equal(result.error.status, 503);
+  assert.equal(attempts, 2);
+});
+
+test("404 and other client errors are not retried", async () => {
+  const h = harness();
+  let attempts = 0;
+  h.setFetch(async () => new Response("nope", { status: 404 }));
+  const result = await h.auth.verifyIdentityViaBackend("test-token");
+  assert.equal(result.error.status, 404);
+  assert.equal(attempts, 0);
 });
 
 test("upstream deadline stays armed until the JSON body completes", async () => {
@@ -1253,9 +1325,11 @@ test("an existing session is not duplicated while identity verification is unava
     fetch: async () => new Response("unavailable", { status: 503 }),
   });
 
-  const response = await h
+  const pending = h
     .load("app/api/auth/login/route")
     .POST(mutation({ username: "user@example.com", password: TEST_PASSWORD }));
+  await drainTimers(h, pending);
+  const response = await pending;
 
   assert.equal(response.status, 503);
   assert.equal(signInCalls, 0);
@@ -1732,8 +1806,12 @@ test("workspace backend outages retain the service state while rejected tokens r
       fetch: async () => new Response("{}", { status }),
     });
     const pending = h.load("lib/workspace").workspaceSession();
-    if (status === 401)
-      await assert.rejects(pending, /redirect:\/auth\/signin/);
-    else assert.equal(await pending, null);
+    // Attach before draining so a redirect thrown mid-drain is not unhandled.
+    const expectation =
+      status === 401
+        ? assert.rejects(pending, /redirect:\/auth\/signin/)
+        : pending.then((value) => assert.equal(value, null));
+    await drainTimers(h, pending);
+    await expectation;
   }
 });

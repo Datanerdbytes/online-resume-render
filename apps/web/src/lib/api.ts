@@ -82,6 +82,10 @@ export type ApiResume = {
 // errors are definitive answers and are returned without a retry.
 export const COLD_START_RETRY_DELAY_MS = 3000;
 export const COLD_START_WAKE_TIMEOUT_MS = 60000;
+// The browser-side budget for one profile-image request through the Next
+// proxy: proxy timeout (10 s) + wake delay (3 s) + wake timeout (60 s), with
+// slack for Render's own request buffering.
+export const PROFILE_IMAGE_REQUEST_TIMEOUT_MS = 90000;
 
 function wakeRetryInit(init: RequestInit): RequestInit {
   return {
@@ -117,27 +121,24 @@ export async function fetchWakingApi(
 
 const RESUME_TIMEOUT_MS = 5000;
 
+// Same wake-retry treatment as the public reads: the authenticated draft
+// fetch blocks the admin editor and preview pages server-side, and a cold
+// start must not be reported as "We couldn't load your resume."
 export async function fetchResume(token?: string): Promise<ApiResume | null> {
-  let controller: AbortController | null = null;
-  let timeout: ReturnType<typeof setTimeout> | null = null;
+  const path = `${API_BASE_URL}/api/v1/${token ? "" : "public/"}resume`;
   try {
-    controller = new AbortController();
-    timeout = setTimeout(() => controller?.abort(), RESUME_TIMEOUT_MS);
-    const response = await fetch(
-      `${API_BASE_URL}/api/v1/${token ? "" : "public/"}resume`,
+    const response = await fetchWakingApi(
+      path,
       {
-        signal: controller.signal,
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         cache: "no-store",
-      }
+      },
+      RESUME_TIMEOUT_MS
     );
     if (!response.ok) return null;
     return (await response.json()) as ApiResume;
   } catch {
     return null;
-  } finally {
-    if (timeout !== null) clearTimeout(timeout);
-    controller = null;
   }
 }
 
