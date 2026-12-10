@@ -37,23 +37,42 @@ permissions:
 
 jobs:
   ping:
-    name: Ping API health
+    name: Ping service health
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # Both free services hibernate after ~15 idle minutes. The API is already
+      # kept warm; the web service needs the same treatment or it hibernates
+      # and Render's wake handshake can fail (503 x-render-routing:
+      # hibernate-wake-error), taking the public site down. Each service is
+      # pinged independently so a cold start in one does not mask the other.
       - name: Warm the API service
         run: |
-          # Cold starts respond slowly or 503 while the instance wakes, so
-          # retry until the health endpoint reports ok (or attempts run out).
           url="https://online-resume-api.onrender.com/api/v1/health"
           for attempt in 1 2 3; do
-            code="$(curl -sS -o /tmp/health.json -w '%{http_code}' --max-time 120 "$url" || true)"
-            if [ "$code" = "200" ] && grep -q '"status":"ok"' /tmp/health.json; then
+            code="$(curl -sS -o /tmp/api-health.json -w '%{http_code}' --max-time 120 "$url" || true)"
+            if [ "$code" = "200" ] && grep -q '"status":"ok"' /tmp/api-health.json; then
               echo "API healthy (attempt ${attempt}, HTTP ${code})."
               exit 0
             fi
-            echo "Attempt ${attempt}: HTTP ${code:-connection failed}; retrying in 30s."
+            echo "API attempt ${attempt}: HTTP ${code:-connection failed}; retrying in 30s."
             sleep 30
           done
           echo "::warning::API did not report healthy; it will cold-start on the next ping."
+          exit 1
+      - name: Warm the web service
+        run: |
+          # /healthz is process liveness only — it never depends on the API or
+          # the publish state, so a 200 here means the web process is up.
+          url="https://online-resume-web.onrender.com/healthz"
+          for attempt in 1 2 3; do
+            code="$(curl -sS -o /tmp/web-health.json -w '%{http_code}' --max-time 120 "$url" || true)"
+            if [ "$code" = "200" ] && grep -q '"status":"ok"' /tmp/web-health.json; then
+              echo "Web healthy (attempt ${attempt}, HTTP ${code})."
+              exit 0
+            fi
+            echo "Web attempt ${attempt}: HTTP ${code:-connection failed}; retrying in 30s."
+            sleep 30
+          done
+          echo "::warning::Web service did not report healthy; it will cold-start on the next ping."
           exit 1

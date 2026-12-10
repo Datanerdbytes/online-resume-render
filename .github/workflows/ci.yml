@@ -180,8 +180,15 @@ jobs:
         run: |
           curl -fsS https://online-resume-api.onrender.com/api/v1/health | grep -q '"status":"ok"'
           curl -fsS https://online-resume-api.onrender.com/api/v1/ready | grep -q '"status":"ok"'
+          curl -fsS https://online-resume-web.onrender.com/healthz | grep -q '"status":"ok"'
           curl -fsS https://online-resume-web.onrender.com/api/health | grep -q '"status":"ok"'
-          test "$(curl -fsS -o /dev/null -w '%{http_code}' https://online-resume-web.onrender.com/)" = "200"
+          # The homepage returns 404 when the portfolio is unpublished, which is
+          # a valid state; only a 5xx (or a connection failure) is a deploy error.
+          home_code="$(curl -sS -o /dev/null -w '%{http_code}' https://online-resume-web.onrender.com/)"
+          if [ "$home_code" -ge 500 ]; then
+            echo "::error::Homepage returned HTTP $home_code"; exit 1
+          fi
+          echo "Homepage HTTP $home_code (200 = published, 404 = unpublished). /healthz and /api/health are OK."
       - name: Report release
         if: success()
         run: |
