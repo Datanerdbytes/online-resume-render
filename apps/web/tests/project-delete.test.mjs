@@ -273,22 +273,37 @@ test("publish forwards the saved revision and validates the returned status", as
 });
 
 test("publication errors stay sanitized and map to retryable guidance", async () => {
-  const h = harness();
-  h.setFetch(
-    async () =>
-      new Response(JSON.stringify({ detail: "raw backend detail" }), {
-        status: 409,
-        headers: new Headers({ "content-type": "application/json" }),
-      })
-  );
-  const { publishPortfolioRevision } = h.load("lib/project-queries");
-  await assert.rejects(
-    publishPortfolioRevision(3),
-    (error) =>
-      error.status === 409 &&
-      error.message ===
-        "Your draft changed while publishing. Try again to publish the latest saved version."
-  );
+  for (const [status, detail, expected] of [
+    [
+      409,
+      "raw backend detail",
+      "Your draft changed while publishing. Refresh this preview, then publish the latest saved version.",
+    ],
+    [
+      400,
+      "Add your name, headline, and introduction before publishing.",
+      "Add your name, headline, and introduction in the profile step before publishing. Your draft is saved.",
+    ],
+    [
+      502,
+      "raw proxy or database detail",
+      "We couldn’t update publication. Please retry; your draft is saved.",
+    ],
+  ]) {
+    const h = harness();
+    h.setFetch(
+      async () =>
+        new Response(JSON.stringify({ detail }), {
+          status,
+          headers: new Headers({ "content-type": "application/json" }),
+        })
+    );
+    const { publishPortfolioRevision } = h.load("lib/project-queries");
+    await assert.rejects(
+      publishPortfolioRevision(3),
+      (error) => error.status === status && error.message === expected
+    );
+  }
 
   const outage = harness();
   outage.setFetch(async () => {

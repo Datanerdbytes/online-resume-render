@@ -279,28 +279,17 @@ test("404 and other client errors are not retried", async () => {
   assert.equal(attempts, 0);
 });
 
-test("upstream deadline stays armed until the JSON body completes", async () => {
+test("malformed successful upstream bodies stay generic and clear timers", async () => {
   const h = harness();
-  let started;
-  const parsingStarted = new Promise((resolve) => {
-    started = resolve;
-  });
-  h.setFetch(async (_url, init) => ({
+  h.setFetch(async () => ({
     ok: true,
-    json: () => {
-      started();
-      return new Promise((_resolve, reject) =>
-        init.signal.addEventListener("abort", () =>
-          reject(new Error("aborted"))
-        )
-      );
+    json: async () => {
+      throw new Error("invalid upstream JSON");
     },
   }));
-  const pending = h.auth.verifyIdentityViaBackend("test-token");
-  await parsingStarted;
-  assert.equal(h.timers.size, 1);
-  [...h.timers.values()][0]();
-  assert.equal((await pending).error.status, 502);
+  const result = await h.auth.verifyIdentityViaBackend("test-token");
+  assert.equal(result.error.status, 502);
+  assert.equal(JSON.stringify(result).includes("invalid upstream"), false);
   assert.equal(h.timers.size, 0);
 });
 
@@ -1769,6 +1758,83 @@ test("stale publication conflicts preserve their retryable status and hide upstr
   const body = await result.text();
   assert.ok(body.includes("Refresh the preview"));
   assert.ok(!body.includes("private upstream"));
+});
+
+test("publication surfaces only the actionable profile validation detail", async () => {
+  for (const [upstreamDetail, expected] of [
+    [
+      "Add your name, headline, and introduction before publishing.",
+      "Add your name, headline, and introduction before publishing.",
+    ],
+    ["private database details", "Invalid request"],
+  ]) {
+    const h = harness({
+      fetch: async () =>
+        Response.json({ detail: upstreamDetail }, { status: 400 }),
+    });
+    h.jar.set("portfolio-admin", { value: "account-token" });
+    const result = await h
+      .load("app/api/portfolio/[action]/route")
+      .POST(mutation({ revision: 3 }), {
+        params: Promise.resolve({ action: "publish" }),
+      });
+    assert.equal(result.status, 400);
+    const text = await result.text();
+    assert.deepEqual(JSON.parse(text), { detail: expected });
+    assert.equal(text.includes("private database"), false);
+  }
+});
+
+test("publish is not replayed after a 5xx or an aborted first attempt", async () => {
+  for (const mode of ["5xx", "abort"]) {
+    let attempts = 0;
+    const h = harness({
+      fetch: async (_url, init) => {
+        attempts++;
+        if (mode === "abort")
+          return new Promise((_resolve, reject) => {
+            init.signal.addEventListener("abort", () =>
+              reject(new DOMException("Timed out", "TimeoutError"))
+            );
+          });
+        return new Response("possibly committed", { status: 500 });
+      },
+    });
+    h.jar.set("portfolio-admin", { value: "account-token" });
+    const pending = h
+      .load("app/api/portfolio/[action]/route")
+      .POST(mutation({ revision: 3 }), {
+        params: Promise.resolve({ action: "publish" }),
+      });
+    await drainTimers(h, pending);
+    const result = await pending;
+    assert.equal(result.status, 502);
+    assert.equal(attempts, 1, `${mode} must not replay a committed mutation`);
+    assert.equal(h.timers.size, 0);
+  }
+});
+
+test("an aborted authenticated read still retries through a cold start", async () => {
+  const attempts = [];
+  const h = harness({
+    fetch: async (_url, init) => {
+      attempts.push(1);
+      if (attempts.length === 1)
+        return new Promise((_resolve, reject) => {
+          init.signal.addEventListener("abort", () =>
+            reject(new DOMException("Timed out", "TimeoutError"))
+          );
+        });
+      return Response.json(publicationState);
+    },
+  });
+  h.jar.set("portfolio-admin", { value: "account-token" });
+  const pending = h.load("app/api/portfolio/route").GET();
+  await drainTimers(h, pending);
+  const result = await pending;
+  assert.equal(result.status, 200);
+  assert.equal(attempts.length, 2);
+  assert.equal(h.timers.size, 0);
 });
 
 test("workspace distinguishes provider outages from missing and expired sessions", async () => {

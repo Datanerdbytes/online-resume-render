@@ -71,14 +71,18 @@ export const PORTFOLIO_STATUS_QUERY_KEY = ["portfolio-status"];
 
 export function publicationFailure(status: number): string {
   switch (status) {
+    case 400:
+      return "Add your name, headline, and introduction in the profile step before publishing. Your draft is saved.";
     case 409:
-      return "Your draft changed while publishing. Try again to publish the latest saved version.";
+      return "Your draft changed while publishing. Refresh this preview, then publish the latest saved version.";
     case 401:
     case 403:
       return "Your session could not be verified. Sign in in another tab, then retry here.";
     case 429:
       return "Too many requests. Please try again later.";
     default:
+      // 502/503 and network failures are outages, not actionable API errors.
+      // Keep them generic even if a proxy includes an upstream error body.
       return "We couldn’t update publication. Please retry; your draft is saved.";
   }
 }
@@ -110,8 +114,9 @@ export async function publishPortfolioRevision(
     method: "POST",
     body: JSON.stringify({ revision }),
   });
-  if (!response.ok)
+  if (!response.ok) {
     throw new ApiError(response.status, publicationFailure(response.status));
+  }
   const data: unknown = await response.json();
   if (!isPortfolioStatus(data))
     throw new ApiError(502, "Invalid publication status");
@@ -610,7 +615,10 @@ export function useAddEducation() {
     },
   });
 }
-const REQUEST_TIMEOUT_MS = 10000;
+// The server proxy may wait through an API cold start (8 s initial attempt,
+// 3 s pause, then a 60 s wake attempt). Keep the browser alive past that full
+// window; a shorter client deadline made a successful publish look failed.
+const REQUEST_TIMEOUT_MS = 80000;
 
 export class ApiError extends Error {
   readonly status: number;
