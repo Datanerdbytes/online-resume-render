@@ -109,52 +109,78 @@ type BackendResult =
   | { body: unknown; error: null }
   | { body: null; error: AuthError; retryAfter?: string };
 
+type BackendOptions = {
+  /** A POST is only replayed on a gateway 5xx when the caller declares it safe. */
+  idempotent?: boolean;
+};
+
+async function backendFailureDetail(
+  response: Response
+): Promise<string | null> {
+  // Publish validation errors are intentional, user-actionable API messages.
+  // Never forward arbitrary upstream text on the shared auth paths.
+  if (response.status !== 400) return null;
+  try {
+    const body: unknown = await response.json();
+    if (
+      isRecord(body) &&
+      body.detail ===
+        "Add your name, headline, and introduction before publishing."
+    )
+      return body.detail;
+  } catch {
+    // Keep the generic validation response for non-JSON upstream errors.
+  }
+  return null;
+}
+
 export async function fetchBackend(
   path: string,
-  init: RequestInit = {}
+  init: RequestInit = {},
+  options: BackendOptions = {}
 ): Promise<BackendResult> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   const base = process.env.API_BASE_URL || "http://localhost:8000";
-  // One wake retry mirrors the public reads: admin pages block on these
-  // fetches server-side, and a Render cold start takes 20-60 s while the
-  // deadline here is only 8 s. Retries only when the API looks asleep.
-  async function attempt(): Promise<Response> {
-    return fetch(`${base}${path}`, {
-      ...init,
-      signal: controller.signal,
-      cache: "no-store",
-    });
+  const method = (init.method || "GET").toUpperCase();
+  const mayRetry =
+    ["GET", "HEAD", "OPTIONS"].includes(method) || options.idempotent === true;
+  // A cold-start attempt needs a timeout longer than Render's wake window.
+  // Aborting at 8 s used to skip the retry before it could help; every retry
+  // now owns an independent deadline so a stalled body cannot abort the wake.
+  async function attempt(timeoutMs: number): Promise<Response> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(`${base}${path}`, {
+        ...init,
+        signal: controller.signal,
+        cache: "no-store",
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
   }
+  const wake = async (): Promise<Response> => {
+    await new Promise((resolve) =>
+      setTimeout(resolve, COLD_START_RETRY_DELAY_MS)
+    );
+    return attempt(COLD_START_WAKE_TIMEOUT_MS);
+  };
   try {
     let response: Response;
     try {
-      response = await attempt();
+      response = await attempt(REQUEST_TIMEOUT_MS);
     } catch (error) {
-      if (controller.signal.aborted) throw error;
-      await new Promise((resolve) =>
-        setTimeout(resolve, COLD_START_RETRY_DELAY_MS)
-      );
-      response = await fetch(`${base}${path}`, {
-        ...init,
-        signal: AbortSignal.timeout(COLD_START_WAKE_TIMEOUT_MS),
-        cache: "no-store",
-      });
+      if (!mayRetry) throw error;
+      response = await wake();
     }
-    if (response.status >= 500) {
-      await new Promise((resolve) =>
-        setTimeout(resolve, COLD_START_RETRY_DELAY_MS)
-      );
-      response = await fetch(`${base}${path}`, {
-        ...init,
-        signal: AbortSignal.timeout(COLD_START_WAKE_TIMEOUT_MS),
-        cache: "no-store",
-      });
-    }
+    // A mutation must never be blindly replayed after an upstream 5xx: it may
+    // already have committed. GET/HEAD and explicitly idempotent writes may
+    // retry a gateway-style failure once to let a sleeping instance wake.
+    if (mayRetry && response.status >= 500) response = await wake();
     if (!response.ok) {
       if ([400, 401, 403, 404, 409, 429, 503].includes(response.status)) {
         const detail: Record<number, string> = {
-          400: "Invalid request",
+          400: (await backendFailureDetail(response)) || "Invalid request",
           401: "Not authenticated",
           403: "Not authorized",
           404: "Not found",
@@ -174,15 +200,12 @@ export async function fetchBackend(
         error: { status: 502, detail: "Authentication service unavailable" },
       };
     }
-    // Deadline stays armed through JSON body consumption, not just response headers.
     return { body: await response.json(), error: null };
   } catch {
     return {
       body: null,
       error: { status: 502, detail: "Authentication service unavailable" },
     };
-  } finally {
-    clearTimeout(timeout);
   }
 }
 

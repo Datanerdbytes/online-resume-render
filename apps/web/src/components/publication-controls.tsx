@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ShareLinkButton } from "@/components/share-link-button";
 import { isPortfolioStatus, type PortfolioStatus } from "@/lib/portfolio";
+import { publicationFailure } from "@/lib/project-queries";
+
+const PUBLISH_TIMEOUT_MS = 80000;
 
 export function PublicationControls({ initial }: { initial: PortfolioStatus }) {
   const [status, setStatus] = useState(initial);
@@ -24,24 +27,37 @@ export function PublicationControls({ initial }: { initial: PortfolioStatus }) {
     setMessage("");
     setFailed(false);
     try {
+      // The preview's server-rendered revision can be stale after an import or
+      // an edit saved in another tab. Read the current saved revision and
+      // completeness immediately before publishing instead of using the cached
+      // initial prop. If this read fails, no publish request is attempted.
+      const latestResponse = await fetch("/api/portfolio", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(PUBLISH_TIMEOUT_MS),
+        headers: { "X-Requested-With": "online-resume-admin" },
+      });
+      if (!latestResponse.ok)
+        throw new Error(publicationFailure(latestResponse.status));
+      const latest: unknown = await latestResponse.json();
+      if (!isPortfolioStatus(latest))
+        throw new Error(
+          "We couldn’t confirm publication. Refresh to check its status."
+        );
+      setStatus(latest);
+      if (action === "publish" && !latest.profile_complete)
+        throw new Error(publicationFailure(400));
       const response = await fetch(`/api/portfolio/${action}`, {
         method: "POST",
         cache: "no-store",
-        signal: AbortSignal.timeout(30000),
+        signal: AbortSignal.timeout(PUBLISH_TIMEOUT_MS),
         headers: {
           "Content-Type": "application/json",
           "X-Requested-With": "online-resume-admin",
         },
-        body: JSON.stringify({ revision: status.revision }),
+        body: JSON.stringify({ revision: latest.revision }),
       });
       if (!response.ok) {
-        throw new Error(
-          response.status === 409
-            ? "Your draft changed. Refresh this preview before publishing."
-            : [401, 403].includes(response.status)
-              ? "Your session expired. Sign in again to continue."
-              : "We couldn’t update publication. Please retry; your draft is saved."
-        );
+        throw new Error(publicationFailure(response.status));
       }
       const data: unknown = await response.json();
       if (!isPortfolioStatus(data))
