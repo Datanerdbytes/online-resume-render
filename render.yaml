@@ -16,7 +16,11 @@ services:
     autoDeploy: false
     buildCommand: HUSKY=0 npm ci --include=dev --workspaces --include-workspace-root && npm run build:web
     startCommand: npm run start --workspace=apps/web
-    healthCheckPath: /
+    # Process liveness only. The homepage returns 404 when the portfolio is
+    # unpublished and the /api/health proxy returns 502 when the API is cold,
+    # so neither is a valid liveness signal. /healthz always returns 200 while
+    # the Next.js process is up, independent of the API and publish state.
+    healthCheckPath: /healthz
     envVars:
       - key: NODE_VERSION
         value: "24"

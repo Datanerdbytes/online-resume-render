@@ -40,7 +40,7 @@ secret; service IDs are committed in the workflow.
 
 | Service             | Runtime     | Root dir   | Build                                | Start                                                        | Health check     |
 | ------------------- | ----------- | ---------- | ------------------------------------ | ------------------------------------------------------------ | ---------------- |
-| `online-resume-web` | Node 24     | repo root  | npm ci (workspaces) + `next build`   | `next start` (respects `PORT`)                               | `/`              |
+| `online-resume-web` | Node 24     | repo root  | npm ci (workspaces) + `next build`   | `next start` (respects `PORT`)                               | `/healthz`       |
 | `online-resume-api` | Python 3.12 | `apps/api` | `pip install uv && uv sync --frozen` | `.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port $PORT` | `/api/v1/health` |
 
 Notes:
@@ -57,6 +57,13 @@ Notes:
 - `GET /api/v1/health` is a process-liveness check used by Render; it never
   claims database status. `GET /api/v1/ready` executes a real query and is the
   database readiness check.
+- The web service's health check is `GET /healthz`, a pure process-liveness
+  route that always returns 200 while Next.js is up. It must **not** depend on
+  the API, the database, or the publish state. The homepage (`/`) returns 404
+  when the portfolio is unpublished and `/api/health` returns 502 while the API
+  cold-starts, so neither is a valid liveness signal — pointing the health
+  check at either one makes Render restart (and can fail to wake) a healthy web
+  instance. Keep `healthCheckPath: /healthz` in `render.yaml`.
 
 ## First-time setup (Render dashboard)
 
@@ -103,7 +110,8 @@ Notes:
 ```bash
 curl -s https://online-resume-api.onrender.com/api/v1/health   # {"status":"ok"}
 curl -s https://online-resume-api.onrender.com/api/v1/ready    # 200 = database reachable
-curl -sI https://online-resume-web.onrender.com/               # 200, page renders
+curl -s https://online-resume-web.onrender.com/healthz         # {"status":"ok"} process liveness
+curl -sI https://online-resume-web.onrender.com/               # 200 when published, 404 when unpublished
 ```
 
 Then check in a browser: landing page, `/resume`, and `/projects` render with
@@ -146,17 +154,28 @@ runs a job titled "keep-alive api" that requests
   account has the failure email notification enabled as the safety net;
   if that email arrives, check the Render dashboard.
 
-An always-on single service uses about 720 of the 750 free instance-hours;
-the web service stays spun down when idle (waking in seconds on a visit),
-so the pool is not exhausted.
+**Both free services must stay warm.** The web service hibernates after ~15
+idle minutes, and Render's wake handshake can fail (`503` with
+`x-render-routing: hibernate-wake-error`), taking the public site down. The
+cron-job.org pinger above only covers the API. Add a second cron-job.org job
+titled "keep-alive web" that requests
+`https://online-resume-web.onrender.com/healthz` every 10 minutes so the web
+service also stays awake. The `API keep-alive` GitHub Actions workflow (below)
+pings both services as a backup.
+
+Two always-on free services use about 1440 instance-hours/month against the
+750-hour shared pool. If keeping both warm exhausts the pool before the month
+resets, either accept cold starts (and rely on the wake retry above) or upgrade
+the web service to a paid compute plan so it never hibernates.
 
 `API keep-alive` (`.github/workflows/api-keep-alive.yml`) is retained as a
-dormant backup pinger with the same 10-minute schedule. GitHub's scheduler
+dormant backup pinger with the same 10-minute schedule; it warms the API via
+`/api/v1/health` and the web service via `/healthz`. GitHub's scheduler
 never created runs for it (verified across several schedule slots with the
 workflow `active`, matching an open GitHub platform report), so it should
 not be relied upon — but its manual "Run workflow" dispatch works and is
 useful for testing. If cron-job.org ever goes away, re-enable or replace
-its job there; the pinned URL above is the only value needed.
+its jobs there; the pinned URLs above are the only values needed.
 
 ## Differences from the original repository
 
