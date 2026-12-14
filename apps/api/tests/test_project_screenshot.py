@@ -170,7 +170,7 @@ def test_upload_saves_metadata_and_returns_public_url():
     assert project.screenshot_content_type == "image/webp"
     with Image.open(BytesIO(store.saved[0][1])) as thumbnail:
         assert thumbnail.format == "WEBP"
-        assert thumbnail.size == (400, 225)
+        assert thumbnail.size == (800, 450)
     assert session.committed
 
 

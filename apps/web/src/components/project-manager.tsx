@@ -193,9 +193,9 @@ function ProjectScreenshotControl({
             ) : null}
           </div>
           <p className="text-xs text-muted-foreground">
-            JPEG, PNG, or WebP up to 2 MB, resized to a thumbnail. GIF files up
-            to 4 MB are converted and compressed to an animated thumbnail under
-            2 MB.
+            JPEG, PNG, or WebP up to 2 MB, optimized for the card and shown in
+            full. GIF files up to 4 MB are converted and compressed to an
+            animated preview under 2 MB.
           </p>
         </div>
       </div>
@@ -852,7 +852,7 @@ export function ProjectManager({
                           alt={`${project.title} screenshot`}
                           fill
                           sizes="(min-width: 640px) 112px, 80px"
-                          className="object-cover"
+                          className="object-contain"
                           unoptimized
                         />
                       ) : (

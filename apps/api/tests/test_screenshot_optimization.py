@@ -9,7 +9,7 @@ from app.core.avatar import validate_avatar_payload
 
 @pytest.mark.parametrize(
     ("size", "expected"),
-    [((1600, 900), (400, 225)), ((300, 900), (133, 400)), ((80, 50), (80, 50))],
+    [((1600, 900), (1280, 720)), ((300, 900), (300, 900)), ((80, 50), (80, 50))],
 )
 def test_resize_preserves_proportions_and_never_upscales(size, expected):
     source = BytesIO()
@@ -17,6 +17,17 @@ def test_resize_preserves_proportions_and_never_upscales(size, expected):
     with Image.open(BytesIO(screenshots.optimize_screenshot(source.getvalue()))) as output:
         assert output.size == expected
         assert output.format == "WEBP"
+
+
+def test_wide_screen_capture_keeps_its_full_frame():
+    # A dashboard capture from a 2x display: the card cover shows all of it, so
+    # the stored copy must keep the source proportions instead of cropping to a
+    # fixed tile.
+    source = BytesIO()
+    Image.new("RGB", (2874, 1310), "navy").save(source, format="PNG")
+    with Image.open(BytesIO(screenshots.optimize_screenshot(source.getvalue()))) as output:
+        assert output.width == screenshots.MAX_SCREENSHOT_EDGE
+        assert abs(output.width / output.height - 2874 / 1310) < 0.01
 
 
 def test_resize_preserves_transparency_and_strips_metadata():
@@ -34,7 +45,7 @@ def test_resize_applies_orientation_before_resizing():
     exif[270] = "private source metadata"
     Image.new("RGB", (800, 400), "navy").save(source, format="JPEG", exif=exif)
     with Image.open(BytesIO(screenshots.optimize_screenshot(source.getvalue()))) as output:
-        assert output.size == (200, 400)
+        assert output.size == (400, 800)
         assert not output.getexif()
 
 
@@ -133,13 +144,13 @@ def test_gif_transcode_never_upscales_and_downsizes_large_frames():
     detected, stored = screenshots.prepare_screenshot_upload(
         declared_content_type="image/gif",
         declared_size=None,
-        data=_gif(size=(800, 450)),
+        data=_gif(size=(1600, 900)),
         max_bytes=GENEROUS_MAX_BYTES,
     )
 
     assert detected == "image/webp"
     with Image.open(BytesIO(stored)) as output:
-        assert output.size == (400, 225)
+        assert output.size == (800, 450)
 
     _, stored = screenshots.prepare_screenshot_upload(
         declared_content_type="image/gif",
@@ -371,7 +382,7 @@ def test_prepare_rejects_empty_gif_payload():
     assert raised.value.status_code == 400
 
 
-def test_prepare_transcodes_raster_images_to_webp_thumbnail():
+def test_prepare_transcodes_raster_images_to_webp():
     source = BytesIO()
     Image.new("RGB", (800, 450), "navy").save(source, format="PNG")
     detected, stored = screenshots.prepare_screenshot_upload(
@@ -384,7 +395,7 @@ def test_prepare_transcodes_raster_images_to_webp_thumbnail():
     assert detected == "image/webp"
     with Image.open(BytesIO(stored)) as thumbnail:
         assert thumbnail.format == "WEBP"
-        assert thumbnail.size == (400, 225)
+        assert thumbnail.size == (800, 450)
 
 
 def test_avatar_validation_still_rejects_gif():

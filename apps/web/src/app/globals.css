@@ -871,9 +871,7 @@ button {
   border: 1px solid hsl(var(--border));
   border-radius: 2px;
   background: hsl(var(--card));
-  transition:
-    border-color 0.22s ease,
-    transform 0.22s ease;
+  transition: border-color 0.22s ease;
 }
 
 .project-card:hover .project-cover {
@@ -884,14 +882,11 @@ button {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  transition:
-    transform 0.5s cubic-bezier(0.2, 0.6, 0.2, 1),
-    filter 0.3s ease;
-}
-
-.project-card:hover .project-cover-image {
-  transform: scale(1.025);
+  /* Show the whole uploaded screenshot. `cover` cropped wide dashboards to
+     the 16:10 frame, silently hiding both edges; `contain` letterboxes
+     instead, so nothing is lost at any aspect ratio. */
+  object-fit: contain;
+  transition: filter 0.3s ease;
 }
 
 .light .project-cover-image {
