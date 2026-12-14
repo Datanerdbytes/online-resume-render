@@ -889,7 +889,7 @@ export function ResumeWizard({
     return (
       <nav
         aria-label="Step actions"
-        className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3 shadow-sm"
+        className="sticky bottom-3 z-10 flex flex-col items-stretch gap-2 rounded-xl border bg-card p-3 shadow-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3"
       >
         <div className="flex flex-wrap items-center gap-2">
           {previous && (
@@ -928,7 +928,7 @@ export function ResumeWizard({
                 resume.isFetching ? " · Refreshing…" : ""
               }`}
         </p>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 [&>button]:max-sm:w-full sm:justify-end">
           {reviewing && next !== null && next !== "review" && (
             <Button variant="outline" onClick={() => go("review")}>
               Review and save

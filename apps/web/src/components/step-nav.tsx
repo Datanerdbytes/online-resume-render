@@ -76,7 +76,7 @@ export function StepNav({ step, summaries, onSelect }: Props) {
               {index < STEPS.length - 1 && (
                 <span
                   aria-hidden="true"
-                  className="mt-4 select-none text-muted-foreground"
+                  className="mt-4 hidden select-none text-muted-foreground sm:inline"
                 >
                   ›
                 </span>

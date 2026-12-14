@@ -276,8 +276,9 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  min-height: 44px;
   margin-top: 20px;
-  padding-bottom: 2px;
+  padding-block: 10px 2px;
   border-bottom: 1px solid hsl(var(--copper) / 0.35);
   color: hsl(var(--copper));
   font-family: var(--font-mono);
@@ -498,8 +499,8 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border: 1px solid hsl(var(--border));
   border-radius: 999px;
   color: hsl(var(--muted-foreground));
@@ -998,6 +999,9 @@ button {
 }
 
 .project-title a {
+  display: inline-block;
+  min-height: 44px;
+  padding-block: 5px;
   background-image: linear-gradient(currentColor, currentColor);
   background-position: 0 100%;
   background-repeat: no-repeat;
@@ -1290,7 +1294,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  color: hsl(var(--panel-foreground) / 0.62);
+  color: hsl(var(--panel-foreground) / 0.7);
   font-family: var(--font-mono);
   font-size: 10px;
   letter-spacing: 0.18em;
@@ -1365,7 +1369,7 @@ button {
 }
 
 .contact-row-label {
-  color: hsl(var(--panel-foreground) / 0.55);
+  color: hsl(var(--panel-foreground) / 0.7);
   font-family: var(--font-mono);
   font-size: 9.5px;
   letter-spacing: 0.14em;
