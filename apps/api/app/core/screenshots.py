@@ -14,12 +14,19 @@ from app.core.image_processing import (
     optimize_image,
 )
 
-MAX_SCREENSHOT_EDGE = 400
+# Project covers render up to ~560 CSS px wide, so the long edge must stay well
+# above that to avoid upscaling on a 2x display. 1280 keeps a wide dashboard
+# crisp while a quality-80 WebP still fits comfortably under the 2 MiB limit.
+MAX_SCREENSHOT_EDGE = 1280
+# Animated recordings re-encode up to 120 full frames, so they keep a smaller
+# bound; 800px stays sharp at card size without pushing most loops past the
+# stored limit (a 7s 1280px recording measured ~0.6 MB at this edge).
+MAX_ANIMATED_SCREENSHOT_EDGE = 800
 MAX_SCREENSHOT_PIXELS = 20_000_000
 
 # GIF87a/GIF89a leading magic bytes. GIFs are transcoded into bounded animated
 # WebP thumbnails: all frames are re-encoded, so the animation and its timing
-# survive while the 400px thumbnail bound and the storage limit keep files
+# survive while the animated edge bound and the storage limit keep files
 # small. Screens render through unoptimized images, so browsers animate the
 # stored frames.
 GIF_CONTENT_TYPE = "image/gif"
@@ -98,7 +105,7 @@ def _transcode_gif(data: bytes, *, max_bytes: int) -> bytes:
     for max_frames, quality in tiers:
         encoded = optimize_animated_gif(
             data,
-            max_edge=MAX_SCREENSHOT_EDGE,
+            max_edge=MAX_ANIMATED_SCREENSHOT_EDGE,
             max_pixels=MAX_SCREENSHOT_PIXELS,
             max_frames=max_frames,
             quality=quality,
