@@ -874,6 +874,12 @@ button {
   transition: border-color 0.22s ease;
 }
 
+/* A real screenshot defines the frame: full width, its own height, no crop and
+   no letterboxing. The 16:10 ratio stays on the generated placeholder art. */
+.project-cover--image {
+  aspect-ratio: auto;
+}
+
 .project-card:hover .project-cover {
   border-color: hsl(var(--foreground) / 0.35);
 }
@@ -881,11 +887,7 @@ button {
 .project-cover-image {
   display: block;
   width: 100%;
-  height: 100%;
-  /* Show the whole uploaded screenshot. `cover` cropped wide dashboards to
-     the 16:10 frame, silently hiding both edges; `contain` letterboxes
-     instead, so nothing is lost at any aspect ratio. */
-  object-fit: contain;
+  height: auto;
   transition: filter 0.3s ease;
 }
 

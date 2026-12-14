@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import type { Project } from "@/lib/api";
@@ -97,30 +96,36 @@ export function ProjectCard({
       : detailHref;
   const number = String(index + 1).padStart(2, "0");
   const cover = screenshotSrc ? (
-    <Image
+    // A native img lets the cover take the screenshot's own aspect ratio. The
+    // stored copy carries no dimensions, so `next/image` would have to crop
+    // (`cover`) or letterbox (`contain`) inside a guessed frame.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
       src={screenshotSrc}
       alt={`${project.title} screenshot`}
-      fill
-      sizes="(max-width: 767px) calc(100vw - 40px), 560px"
       className="project-cover-image"
-      unoptimized
+      loading="lazy"
+      decoding="async"
     />
   ) : (
     <ProjectCoverArt number={number} index={index} />
   );
+  const coverClass = screenshotSrc
+    ? "project-cover project-cover--image"
+    : "project-cover";
 
   return (
     <article className="project-card">
       {href ? (
         <Link
           href={href}
-          className="project-cover"
+          className={coverClass}
           aria-label={`Open case study: ${project.title}`}
         >
           {cover}
         </Link>
       ) : (
-        <div className="project-cover">{cover}</div>
+        <div className={coverClass}>{cover}</div>
       )}
 
       <div className="project-topline">
