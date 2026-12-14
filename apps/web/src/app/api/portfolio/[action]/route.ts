@@ -38,14 +38,23 @@ export async function POST(
     return authErrorResponse(400, "Invalid request");
   const token = await readAdminToken();
   if (!token) return authErrorResponse(401, "Not authenticated");
-  const result = await fetchBackend(`/api/v1/portfolio/${action}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
+  const result = await fetchBackend(
+    `/api/v1/portfolio/${action}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
     },
-    body: JSON.stringify(body),
-  });
+    // Publishing the same saved revision is idempotent: the backend re-copies
+    // identical content, the revision only advances on draft edits, and a
+    // committed publish can no longer 5xx during media cleanup. Replaying once
+    // lets a Render cold start (or a gateway error before the request lands)
+    // complete instead of reporting a false failure.
+    { idempotent: true }
+  );
   if (result.error)
     return authErrorResponse(result.error.status, result.error.detail);
   if (!isPortfolioStatus(result.body))

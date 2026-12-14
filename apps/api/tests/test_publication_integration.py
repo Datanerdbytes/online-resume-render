@@ -3,14 +3,44 @@
 
 from io import BytesIO
 
+import pytest
 from PIL import Image
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.storage import LocalProfileImageStore, get_image_store
+from app.core import storage
+from app.core.storage import (
+    DatabaseProfileImageStore,
+    LocalProfileImageStore,
+    get_image_store,
+)
 from app.main import app
+from app.models.hosting import StoredImage
 from app.models.owner import PortfolioPublication
+from app.models.project import Project
 from tests.test_neon_ownership_integration import accounts  # noqa: F401
+
+
+@pytest.fixture
+def database_media(integration_db, monkeypatch):
+    """Production parity: image bytes live in PostgreSQL instead of on disk."""
+    if integration_db is None:
+        pytest.skip("requires --run-integration and TEST_DATABASE_ADMIN_URL")
+    engine = create_engine(integration_db)
+    monkeypatch.setattr(storage, "SessionLocal", sessionmaker(bind=engine))
+    app.dependency_overrides[get_image_store] = lambda: DatabaseProfileImageStore()
+    try:
+        yield engine
+    finally:
+        app.dependency_overrides.pop(get_image_store, None)
+        engine.dispose()
+
+
+class _CleanupFailureStore(LocalProfileImageStore):
+    """Delete always fails, simulating a post-commit media cleanup outage."""
+
+    def delete(self, filename: str) -> None:
+        raise RuntimeError("cleanup unavailable")
 
 
 def prepare(client, headers):
@@ -284,3 +314,77 @@ def test_failed_publish_keeps_previous_publication_intact(accounts, monkeypatch)
     assert public.status_code == 200
     assert public.json()["profile"]["name"] == "Original"
     assert client.get("/api/v1/portfolio", headers=a).json()["has_unpublished_changes"]
+
+
+def screenshot_project(client, headers):
+    assert (
+        client.post(
+            "/api/v1/projects",
+            headers=headers,
+            json={
+                "slug": "with-image",
+                "title": "Screenshot project",
+                "summary": "Description",
+                "technologies": [],
+            },
+        ).status_code
+        == 201
+    )
+    stream = BytesIO()
+    Image.new("RGB", (20, 20), "green").save(stream, format="PNG")
+    assert (
+        client.put(
+            "/api/v1/projects/with-image/screenshot",
+            headers=headers,
+            files={"file": ("project.png", stream.getvalue(), "image/png")},
+        ).status_code
+        == 200
+    )
+
+
+def test_publish_after_screenshot_removal_clears_published_screenshot(accounts, database_media):
+    client, _, ids, (a, _) = accounts
+    prepare(client, a)
+    screenshot_project(client, a)
+    assert publish(client, a).status_code == 200
+    public = f"/api/v1/public/users/{ids[0]}"
+    assert client.get(public + "/projects").json()["items"][0]["screenshot_url"]
+
+    with Session(database_media) as db:
+        filename = db.scalar(
+            select(Project.screenshot_filename).where(
+                Project.user_id == ids[0], Project.slug == "with-image"
+            )
+        )
+    assert filename is not None
+
+    assert client.delete("/api/v1/projects/with-image/screenshot", headers=a).status_code == 204
+    # The saved draft no longer references the image, but the published
+    # snapshot does, so the bytes must survive until the next publish.
+    with Session(database_media) as db:
+        assert db.get(StoredImage, filename) is not None
+
+    assert publish(client, a).status_code == 200
+    assert client.get(public + "/projects").json()["items"][0]["screenshot_url"] is None
+    with Session(database_media) as db:
+        assert db.get(StoredImage, filename) is None
+
+
+def test_publish_succeeds_when_media_cleanup_fails(accounts, tmp_path):
+    client, _, ids, (a, _) = accounts
+    app.dependency_overrides[get_image_store] = lambda: _CleanupFailureStore(tmp_path)
+    try:
+        prepare(client, a)
+        screenshot_project(client, a)
+        assert publish(client, a).status_code == 200
+        assert client.delete("/api/v1/projects/with-image/screenshot", headers=a).status_code == 204
+
+        # The publish commits before cleanup. A cleanup outage must not turn a
+        # committed publish into a 5xx the editor would report as failed.
+        response = publish(client, a)
+        assert response.status_code == 200
+        assert response.json()["has_unpublished_changes"] is False
+        listing = client.get(f"/api/v1/public/users/{ids[0]}/projects").json()
+        assert listing["items"][0]["screenshot_url"] is None
+    finally:
+        app.dependency_overrides.pop(get_image_store, None)

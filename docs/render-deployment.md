@@ -139,8 +139,11 @@ from breaking a visit, the web app's server-side API calls
 with a 60-second timeout, so the page waits through the cold start instead
 of rendering the "temporarily unavailable" fallback. This covers public
 reads, the authenticated draft reads behind the admin editor and preview,
-and the avatar/banner/screenshot image routes. The fallback still appears
-if the API stays unreachable past that single wake attempt.
+the avatar/banner/screenshot image routes, and publish/unpublish. A publish
+is only replayed for the same saved revision, so a retry after a cold start
+re-copies identical content instead of double-publishing a newer draft. The
+fallback still appears if the API stays unreachable past that single wake
+attempt.
 
 The active keep-alive is an external pinger: a free cron-job.org account
 runs a job titled "keep-alive api" that requests
