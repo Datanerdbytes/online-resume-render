@@ -109,13 +109,20 @@ def publish(
         publication.is_published = False
     db.commit()
     result = status_for(db, owner, publication)
+    # The publication is already committed. Media cleanup is best-effort: an
+    # orphaned image row is harmless (uploads stay unreferenced and future
+    # cleanups skip live references), so no cleanup failure may turn a
+    # successful publish into an error the client would retry.
     for filename in previous_images:
         try:
             if not image_is_referenced(db, filename):
                 store.delete(filename)
-        except (ProfileImageError, SQLAlchemyError):
+        except Exception:  # noqa: BLE001 - post-commit cleanup must never fail the request
             logger.warning("Unused publication media could not be cleaned up")
-            db.rollback()
+            try:
+                db.rollback()
+            except SQLAlchemyError:
+                logger.warning("Unused publication media session could not be reset")
     return result
 
 

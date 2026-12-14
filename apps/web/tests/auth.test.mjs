@@ -1785,19 +1785,22 @@ test("publication surfaces only the actionable profile validation detail", async
   }
 });
 
-test("publish is not replayed after a 5xx or an aborted first attempt", async () => {
+test("publish survives a gateway failure or aborted first attempt with one replay", async () => {
   for (const mode of ["5xx", "abort"]) {
     let attempts = 0;
     const h = harness({
       fetch: async (_url, init) => {
         attempts++;
-        if (mode === "abort")
-          return new Promise((_resolve, reject) => {
-            init.signal.addEventListener("abort", () =>
-              reject(new DOMException("Timed out", "TimeoutError"))
-            );
-          });
-        return new Response("possibly committed", { status: 500 });
+        if (attempts === 1) {
+          if (mode === "abort")
+            return new Promise((_resolve, reject) => {
+              init.signal.addEventListener("abort", () =>
+                reject(new DOMException("Timed out", "TimeoutError"))
+              );
+            });
+          return new Response("waking up", { status: 503 });
+        }
+        return Response.json(publicationState);
       },
     });
     h.jar.set("portfolio-admin", { value: "account-token" });
@@ -1808,10 +1811,37 @@ test("publish is not replayed after a 5xx or an aborted first attempt", async ()
       });
     await drainTimers(h, pending);
     const result = await pending;
-    assert.equal(result.status, 502);
-    assert.equal(attempts, 1, `${mode} must not replay a committed mutation`);
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), publicationState);
+    // Replaying the same saved revision is safe: the backend re-copies
+    // identical content and the draft revision only advances on edits.
+    assert.equal(
+      attempts,
+      2,
+      `${mode} must replay a safe publish exactly once`
+    );
     assert.equal(h.timers.size, 0);
   }
+});
+
+test("a publish that fails twice is reported once, without further replay", async () => {
+  let attempts = 0;
+  const h = harness({
+    fetch: async () => {
+      attempts++;
+      return new Response("waking up", { status: 503 });
+    },
+  });
+  h.jar.set("portfolio-admin", { value: "account-token" });
+  const pending = h
+    .load("app/api/portfolio/[action]/route")
+    .POST(mutation({ revision: 3 }), {
+      params: Promise.resolve({ action: "publish" }),
+    });
+  await drainTimers(h, pending);
+  const result = await pending;
+  assert.equal(result.status, 503);
+  assert.equal(attempts, 2);
 });
 
 test("an aborted authenticated read still retries through a cold start", async () => {
