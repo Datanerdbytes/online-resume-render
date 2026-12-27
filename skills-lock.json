@@ -1,11 +1,19 @@
 {
-  "version": 1,
   "skills": {
+    "openui": {
+      "commit": "5e5ff43cb69752fbbd930f81325b678a87f93a63",
+      "computedHash": "fb460b9926ba5a7261ecbb10c95f0a6e7173ba177c86485733e0f21c53004c52",
+      "installMode": "copy",
+      "skillPath": "skills/openui/SKILL.md",
+      "source": "thesysdev/skills",
+      "sourceType": "github"
+    },
     "responsive-design": {
-      "source": "wshobson/agents",
-      "sourceType": "github",
+      "computedHash": "3ff2c1acd7067b5fbd30dc370364054f7d470d26e288cf3d454fed457478cdc0",
       "skillPath": "plugins/ui-design/skills/responsive-design/SKILL.md",
-      "computedHash": "794cc7f1b2f79d398135d19ef3fe32c406dde926b9bdf86ee3fe7b939a0be906"
+      "source": "wshobson/agents",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
