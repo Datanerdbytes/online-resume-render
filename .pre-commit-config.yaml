@@ -1,0 +1,9 @@
+# pre-commit.ci configuration. Husky (.husky/pre-commit) runs the full
+# local suite; this config mirrors its secret scan so the pre-commit.ci
+# check on pull requests runs the same detect-secrets baseline gate.
+repos:
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        args: ["--baseline", ".secrets.baseline"]

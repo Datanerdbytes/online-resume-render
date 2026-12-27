@@ -50,6 +50,8 @@ import { isSlug, parseHighlights } from "@/lib/project-management";
 import { useStepEdits } from "@/lib/use-step-edits";
 import type { StepEditControls } from "@/lib/resume-wizard";
 import { ProfileAvatar } from "@/components/profile-avatar";
+import { editorInputClass } from "@/components/editor/editor-primitives";
+import type { ProfileSuggestion } from "@/components/editor-assistant/editor-assistant-panel";
 import {
   AVATAR_ACCEPT,
   AVATAR_PATH,
@@ -72,9 +74,6 @@ function handleMutationError(err: unknown): string {
 // Append sentinel for new skill items: matches the pre-existing convention
 // the backend accepts for unsequenced items.
 const APPEND_ORDER = 999;
-
-const inputClassName =
-  "w-full rounded-md border bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2";
 
 function ProfileImageControl({
   kind,
@@ -265,6 +264,7 @@ export function ProfileTab({
   ownerId = null,
   onDirtyChange,
   onControls,
+  suggestion = null,
 }: {
   profile: ApiProfile | null;
   /** True when the saved resume could not be loaded: saving is disabled. */
@@ -272,6 +272,8 @@ export function ProfileTab({
   ownerId?: string | null;
   onDirtyChange?: (dirty: boolean) => void;
   onControls?: (controls: StepEditControls | null) => void;
+  /** Assistant suggestion to fill into a field; applies once per nonce. */
+  suggestion?: ProfileSuggestion | null;
 }) {
   const saved = useMemo<ProfileValues>(
     () => ({
@@ -284,6 +286,17 @@ export function ProfileTab({
     [profile]
   );
   const [values, setValues] = useState<ProfileValues>(saved);
+  // Fill a field from the resume assistant. The nonce changes on every
+  // apply, so re-applying the same text still registers as a new edit.
+  // Applied during render (React's adjust-state pattern), not in an effect.
+  const [appliedSuggestionNonce, setAppliedSuggestionNonce] = useState(0);
+  if (suggestion && suggestion.nonce !== appliedSuggestionNonce) {
+    setAppliedSuggestionNonce(suggestion.nonce);
+    setValues((current) => ({
+      ...current,
+      [suggestion.field]: suggestion.text,
+    }));
+  }
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
@@ -378,7 +391,7 @@ export function ProfileTab({
             {multiline ? (
               <textarea
                 id={id}
-                className={`${inputClassName} min-h-[80px]`}
+                className={`${editorInputClass} min-h-[80px]`}
                 value={values[key]}
                 onChange={(e) =>
                   setValues((v) => ({ ...v, [key]: e.target.value }))
@@ -388,7 +401,7 @@ export function ProfileTab({
             ) : (
               <input
                 id={id}
-                className={inputClassName}
+                className={editorInputClass}
                 value={values[key]}
                 onChange={(e) =>
                   setValues((v) => ({ ...v, [key]: e.target.value }))
@@ -1001,7 +1014,7 @@ export function SkillsTab({
               </label>
               <input
                 id="new-skill-group"
-                className={inputClassName}
+                className={editorInputClass}
                 placeholder="e.g. Programming languages"
                 value={newGroupLabel}
                 onChange={(e) => setNewGroupLabel(e.target.value)}
@@ -1019,7 +1032,7 @@ export function SkillsTab({
               </label>
               <textarea
                 id="new-skill-group-items"
-                className={`${inputClassName} min-h-[80px]`}
+                className={`${editorInputClass} min-h-[80px]`}
                 placeholder={"React\nTypeScript\nNode.js"}
                 value={newGroupItemsText}
                 onChange={(e) => setNewGroupItemsText(e.target.value)}
@@ -1688,7 +1701,7 @@ function ExperienceDraftCard({
             </label>
             <input
               id="exp-role"
-              className={inputClassName}
+              className={editorInputClass}
               value={draft.role}
               onChange={(e) => onChange({ role: e.target.value })}
               disabled={readOnly}
@@ -1703,7 +1716,7 @@ function ExperienceDraftCard({
             </label>
             <input
               id="exp-organization"
-              className={inputClassName}
+              className={editorInputClass}
               value={draft.organization}
               onChange={(e) => onChange({ organization: e.target.value })}
               disabled={readOnly}
@@ -1717,7 +1730,7 @@ function ExperienceDraftCard({
               id="exp-started"
               type="month"
               placeholder="YYYY-MM"
-              className={inputClassName}
+              className={editorInputClass}
               value={draft.started}
               onChange={(e) => onChange({ started: e.target.value })}
               disabled={readOnly}
@@ -1731,7 +1744,7 @@ function ExperienceDraftCard({
               id="exp-ended"
               type="month"
               placeholder="YYYY-MM"
-              className={inputClassName}
+              className={editorInputClass}
               value={draft.ended}
               onChange={(e) => onChange({ ended: e.target.value })}
               disabled={readOnly || draft.current}
@@ -1764,7 +1777,7 @@ function ExperienceDraftCard({
           </label>
           <textarea
             id="exp-description"
-            className={`${inputClassName} min-h-[60px]`}
+            className={`${editorInputClass} min-h-[60px]`}
             value={draft.description}
             onChange={(e) => onChange({ description: e.target.value })}
             disabled={readOnly}
@@ -1790,7 +1803,7 @@ function ExperienceDraftCard({
           </label>
           <textarea
             id="exp-highlights"
-            className={`${inputClassName} min-h-[60px]`}
+            className={`${editorInputClass} min-h-[60px]`}
             value={draft.highlightsText}
             onChange={(e) => onChange({ highlightsText: e.target.value })}
             disabled={readOnly}
@@ -1810,7 +1823,7 @@ function ExperienceDraftCard({
               </label>
               <input
                 id="exp-slug"
-                className={inputClassName}
+                className={editorInputClass}
                 value={derivedSlug}
                 onChange={(e) =>
                   onChange({ slug: e.target.value, slugTouched: true })
@@ -2326,7 +2339,7 @@ function EducationDraftCard({
             </label>
             <input
               id="edu-qualification"
-              className={inputClassName}
+              className={editorInputClass}
               value={draft.qualification}
               onChange={(e) => onChange({ qualification: e.target.value })}
               disabled={readOnly}
@@ -2341,7 +2354,7 @@ function EducationDraftCard({
             </label>
             <input
               id="edu-institution"
-              className={inputClassName}
+              className={editorInputClass}
               value={draft.institution}
               onChange={(e) => onChange({ institution: e.target.value })}
               disabled={readOnly}
@@ -2355,7 +2368,7 @@ function EducationDraftCard({
               id="edu-started"
               type="month"
               placeholder="YYYY-MM"
-              className={inputClassName}
+              className={editorInputClass}
               value={draft.started}
               onChange={(e) => onChange({ started: e.target.value })}
               disabled={readOnly}
@@ -2369,7 +2382,7 @@ function EducationDraftCard({
               id="edu-ended"
               type="month"
               placeholder="YYYY-MM"
-              className={inputClassName}
+              className={editorInputClass}
               value={draft.ended}
               onChange={(e) => onChange({ ended: e.target.value })}
               disabled={readOnly}
@@ -2387,7 +2400,7 @@ function EducationDraftCard({
               </label>
               <input
                 id="edu-slug"
-                className={inputClassName}
+                className={editorInputClass}
                 value={derivedSlug}
                 onChange={(e) =>
                   onChange({ slug: e.target.value, slugTouched: true })
@@ -2594,7 +2607,7 @@ export function ContactTab({
     extra: Record<string, string>
   ) => (
     <input
-      className={inputClassName}
+      className={editorInputClass}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       disabled={linksBusy}
@@ -2615,7 +2628,7 @@ export function ContactTab({
           <input
             id="contact-email"
             type="email"
-            className={inputClassName}
+            className={editorInputClass}
             value={values.email}
             onChange={(e) =>
               setValues((v) => ({ ...v, email: e.target.value }))
@@ -2630,7 +2643,7 @@ export function ContactTab({
           <input
             id="contact-phone"
             type="tel"
-            className={inputClassName}
+            className={editorInputClass}
             value={values.phone}
             onChange={(e) =>
               setValues((v) => ({ ...v, phone: e.target.value }))

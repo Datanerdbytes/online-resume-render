@@ -73,7 +73,9 @@ jobs:
           cache-dependency-glob: apps/api/uv.lock
       - run: uv sync --project apps/api --locked
       - name: Audit Python dependencies
-        run: uv audit --locked
+        # GHSA-rr9w-vmjp-9cg9 (pillow): no patched release exists yet, so
+        # ignore-until-fixed applies only while that remains true.
+        run: uv audit --locked --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
         working-directory: apps/api
       - run: uv run ruff check .
         working-directory: apps/api
