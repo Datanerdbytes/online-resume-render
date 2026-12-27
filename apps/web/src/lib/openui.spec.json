@@ -1,0 +1,197 @@
+{
+  "root": "Stack",
+  "components": {
+    "Stack": {
+      "signature": "Stack(children: (Text | BulletList | SuggestionCard)[])",
+      "description": "The root container. Every reply starts with Stack and lists its content blocks in order."
+    },
+    "Text": {
+      "signature": "Text(text: string)",
+      "description": "A plain paragraph of explanatory text."
+    },
+    "BulletList": {
+      "signature": "BulletList(items: string[])",
+      "description": "A short bulleted list of advice items, each a plain string."
+    },
+    "SuggestionCard": {
+      "signature": "SuggestionCard(field: \"headline\" | \"introduction\" | \"about\", text: string, onApply: ActionExpression)",
+      "description": "One suggested rewrite of a resume profile field, with a button that applies it. field: headline, introduction, or about. text: the complete suggested replacement value. onApply: always @ApplySuggestion(field, text) with the same values."
+    }
+  },
+  "actions": {
+    "ApplySuggestion": {
+      "signature": "ApplySuggestion(field: \"headline\" | \"introduction\" | \"about\", text: string)",
+      "description": "The user chose to use a suggested rewrite. field is the profile field to replace; text is its complete new value."
+    }
+  },
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "Stack": {
+        "$ref": "#/$defs/Stack"
+      },
+      "Text": {
+        "$ref": "#/$defs/Text"
+      },
+      "BulletList": {
+        "$ref": "#/$defs/BulletList"
+      },
+      "SuggestionCard": {
+        "$ref": "#/$defs/SuggestionCard"
+      }
+    },
+    "required": ["Stack", "Text", "BulletList", "SuggestionCard"],
+    "additionalProperties": false,
+    "$defs": {
+      "Stack": {
+        "type": "object",
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Text"
+                },
+                {
+                  "$ref": "#/$defs/BulletList"
+                },
+                {
+                  "$ref": "#/$defs/SuggestionCard"
+                }
+              ]
+            }
+          }
+        },
+        "required": ["children"],
+        "additionalProperties": false,
+        "description": "The root container. Every reply starts with Stack and lists its content blocks in order."
+      },
+      "Text": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": ["text"],
+        "additionalProperties": false,
+        "description": "A plain paragraph of explanatory text."
+      },
+      "BulletList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["items"],
+        "additionalProperties": false,
+        "description": "A short bulleted list of advice items, each a plain string."
+      },
+      "SuggestionCard": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": ["headline", "introduction", "about"]
+          },
+          "text": {
+            "type": "string"
+          },
+          "onApply": {
+            "$ref": "#/$defs/ActionExpression"
+          }
+        },
+        "required": ["field", "text", "onApply"],
+        "additionalProperties": false,
+        "description": "One suggested rewrite of a resume profile field, with a button that applies it. field: headline, introduction, or about. text: the complete suggested replacement value. onApply: always @ApplySuggestion(field, text) with the same values."
+      },
+      "ActionExpression": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "open_url"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": ["type", "url"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "continue_conversation"
+              },
+              "context": {
+                "type": "string"
+              }
+            },
+            "required": ["type"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": ["type"],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "actions": {
+      "ApplySuggestion": {
+        "description": "The user chose to use a suggested rewrite. field is the profile field to replace; text is its complete new value.",
+        "params": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "enum": ["headline", "introduction", "about"]
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": ["field", "text"],
+          "additionalProperties": false
+        }
+      }
+    }
+  },
+  "id": "resume-editor-assistant",
+  "promptOptions": {
+    "additionalRules": [
+      "Start every reply with Stack(...).",
+      "Use SuggestionCard for every suggested rewrite of a resume field. Its arguments are field, text, onApply. field is one of headline, introduction, about. text is the complete suggested replacement value, ready to use as that field's new content.",
+      "For onApply, always pass @ApplySuggestion(field, text) using the same field and text as the card.",
+      "Only reword, tighten, or restructure text provided in the conversation context. Never invent employers, dates, degrees, achievements, skills, or other facts that are not in the context.",
+      "Use Text for brief explanations and BulletList for short lists of advice. Keep the whole reply short."
+    ],
+    "examples": [
+      "root = Stack([note, card])\nnote = Text(\"Here is a tighter headline using only what you provided:\")\ncard = SuggestionCard(\"headline\", \"Full-stack developer building fast, accessible web apps\", @ApplySuggestion(\"headline\", \"Full-stack developer building fast, accessible web apps\"))"
+    ]
+  }
+}

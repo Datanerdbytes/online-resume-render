@@ -39,6 +39,26 @@ export function EditorPublicationControl({
     !missingProfile &&
     (!data.is_published || data.has_unpublished_changes);
 
+  // One decode of the publication state drives both the status dot and its
+  // label, so the two cannot disagree.
+  const publication =
+    data == null
+      ? null
+      : !data.is_published
+        ? {
+            label: "Private draft",
+            dotClass: "border-2 border-muted-foreground/60",
+          }
+        : data.has_unpublished_changes
+          ? {
+              label: "Live · unpublished changes saved",
+              dotClass: "bg-primary",
+            }
+          : {
+              label: "Live · all saved changes published",
+              dotClass: "bg-emerald-500",
+            };
+
   async function publishNow() {
     if (!data || !canPublish) return;
     setPublishing(true);
@@ -63,7 +83,7 @@ export function EditorPublicationControl({
   return (
     <section
       aria-label="Publication status"
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm"
+      className="flex flex-col items-start gap-3 rounded-md border bg-card px-4 py-4 text-sm shadow-sm max-lg:sticky max-lg:top-[84px] max-lg:z-20 lg:shadow-none"
     >
       {status.isPending ? (
         <p className="text-muted-foreground">Checking publication status…</p>
@@ -73,13 +93,13 @@ export function EditorPublicationControl({
         </p>
       ) : data ? (
         <>
-          <p className="font-medium">
-            {data.is_published
-              ? data.has_unpublished_changes
-                ? "Live · unpublished changes saved"
-                : "Live · all saved changes published"
-              : "Private draft"}
-          </p>
+          <span className="flex items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className={`size-2 shrink-0 rounded-full ${publication?.dotClass ?? ""}`}
+            />
+            <span className="font-medium">{publication?.label}</span>
+          </span>
           {missingProfile && (
             <p className="text-muted-foreground">
               Publishing needs your{" "}

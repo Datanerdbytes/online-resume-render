@@ -1,14 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -17,6 +10,16 @@ import { ImportIntake } from "@/components/import-intake";
 import { ProjectManager } from "@/components/project-manager";
 import { ReviewPanel } from "@/components/review-panel";
 import { StepNav } from "@/components/step-nav";
+import {
+  EditorEmptyState,
+  EditorNotice,
+  editorHeadingClass,
+  editorPanelClass,
+} from "@/components/editor/editor-primitives";
+import {
+  EditorAssistantPanel,
+  type ProfileSuggestion,
+} from "@/components/editor-assistant/editor-assistant-panel";
 import {
   ContactTab,
   EducationTab,
@@ -89,14 +92,6 @@ type PendingLeave =
   | { kind: "link"; href: string }
   | { kind: "pop"; href: string };
 
-function EmptyState({ children }: { children: ReactNode }) {
-  return (
-    <p role="status" className="rounded-xl border bg-card p-5">
-      {children}
-    </p>
-  );
-}
-
 export function ResumeWizard({
   initialResume,
   initialProjects,
@@ -154,6 +149,8 @@ export function ResumeWizard({
   // Semantic dirty state for the active step, reported by the step editor
   // itself, plus the save/discard controls the footer drives.
   const [stepDirty, setStepDirty] = useState(false);
+  const [profileSuggestion, setProfileSuggestion] =
+    useState<ProfileSuggestion | null>(null);
   const [savePending, setSavePending] = useState(false);
   const controlsRef = useRef<StepEditControls | null>(null);
   const handleStepDirty = useCallback((dirty: boolean) => {
@@ -371,10 +368,7 @@ export function ResumeWizard({
     if (summary.status !== "needs-details") return null;
     const guides = blockingGuides(value);
     return (
-      <div
-        role="status"
-        className="space-y-2 rounded-xl border border-destructive/40 bg-card p-4 text-sm"
-      >
+      <EditorNotice tone="warning" className="space-y-2">
         <p>
           {summary.missingRequired > 0
             ? `${attention(summary.missingRequired)}.`
@@ -400,7 +394,7 @@ export function ResumeWizard({
         {value === "profile" && publishMissing.length > 0 && (
           <p>Publishing also needs: {publishMissing.map(label).join(", ")}.</p>
         )}
-      </div>
+      </EditorNotice>
     );
   }
 
@@ -419,7 +413,9 @@ export function ResumeWizard({
     const included = list.filter(({ review }) => review.active).length;
     return (
       <>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 ${editorPanelClass} p-4 sm:p-5`}
+        >
           <p role="status" className="text-sm text-muted-foreground">
             {list.length} detected · {included} included
           </p>
@@ -471,8 +467,8 @@ export function ResumeWizard({
       const continueStep: Step = nextReviewStep(summaries);
       return (
         <>
-          <section className="space-y-3 rounded-xl border bg-card p-5">
-            <h3 className="font-semibold">Resume mapped</h3>
+          <section className={`space-y-3 ${editorPanelClass} p-5 sm:p-6`}>
+            <h3 className={`${editorHeadingClass} text-lg`}>Resume mapped</h3>
             <p className="text-sm">
               {flow.reviews.length}{" "}
               {flow.reviews.length === 1 ? "entry" : "entries"} extracted ·{" "}
@@ -500,7 +496,7 @@ export function ResumeWizard({
             </div>
           </section>
           {gapNotice("profile", summaries.profile)}
-          <p className="rounded-xl border bg-card p-4 text-sm">
+          <p className={`${editorPanelClass} p-4 text-sm sm:p-5`}>
             <strong>Required before publishing:</strong>{" "}
             {publishMissing.length
               ? publishMissing.map(label).join(", ")
@@ -510,10 +506,10 @@ export function ResumeWizard({
           {stepReviews("profile").length ? (
             reviewPanels("profile")
           ) : (
-            <EmptyState>
+            <EditorEmptyState>
               No profile details were detected. Save whatever was found, then
               complete your name, headline, and introduction in this step.
-            </EmptyState>
+            </EditorEmptyState>
           )}
         </>
       );
@@ -549,7 +545,7 @@ export function ResumeWizard({
       );
     return (
       <>
-        <p className="rounded-xl border bg-card p-4 text-sm">
+        <p className={`${editorPanelClass} p-4 text-sm sm:p-5`}>
           <strong>Required before publishing:</strong>{" "}
           {publishMissing.length
             ? publishMissing.map(label).join(", ")
@@ -573,12 +569,17 @@ export function ResumeWizard({
             </p>
           )}
         </div>
+        <EditorAssistantPanel
+          profile={data?.profile ?? null}
+          onApply={setProfileSuggestion}
+        />
         <ProfileTab
           profile={data?.profile ?? null}
           unavailable={!data}
           ownerId={ownerId}
           onDirtyChange={handleStepDirty}
           onControls={handleStepControls}
+          suggestion={profileSuggestion}
         />
       </>
     );
@@ -592,10 +593,10 @@ export function ResumeWizard({
           {stepReviews("skills").length ? (
             reviewPanels("skills")
           ) : (
-            <EmptyState>
+            <EditorEmptyState>
               No skills were detected in this file. Add them in the Skills step
               after saving, or try another file.
-            </EmptyState>
+            </EditorEmptyState>
           )}
         </>
       );
@@ -617,10 +618,10 @@ export function ResumeWizard({
           {stepReviews("projects").length ? (
             reviewPanels("projects")
           ) : (
-            <EmptyState>
+            <EditorEmptyState>
               No projects were detected in this file. Add them in the Projects
               step after saving, or try another file.
-            </EmptyState>
+            </EditorEmptyState>
           )}
         </>
       );
@@ -644,10 +645,10 @@ export function ResumeWizard({
           {stepReviews("experience").length ? (
             reviewPanels("experience")
           ) : (
-            <EmptyState>
+            <EditorEmptyState>
               No experience was detected in this file. Add it in the Experience
               step after saving, or try another file.
-            </EmptyState>
+            </EditorEmptyState>
           )}
         </>
       );
@@ -670,10 +671,10 @@ export function ResumeWizard({
           {stepReviews("education").length ? (
             reviewPanels("education")
           ) : (
-            <EmptyState>
+            <EditorEmptyState>
               No education was detected in this file. Add it in the Education
               step after saving, or try another file.
-            </EmptyState>
+            </EditorEmptyState>
           )}
         </>
       );
@@ -695,10 +696,10 @@ export function ResumeWizard({
           {stepReviews("contact").length ? (
             reviewPanels("contact")
           ) : (
-            <EmptyState>
+            <EditorEmptyState>
               No contact details were detected in this file. Add email and phone
               in the Contact step after saving.
-            </EmptyState>
+            </EditorEmptyState>
           )}
         </>
       );
@@ -715,8 +716,10 @@ export function ResumeWizard({
   function reviewStep() {
     if (reviewing)
       return (
-        <section className="space-y-4 rounded-xl border bg-card p-5">
-          <h2 className="text-xl font-semibold">Review before saving</h2>
+        <section className={`space-y-4 ${editorPanelClass} p-5 sm:p-6`}>
+          <h2 className={`${editorHeadingClass} text-xl`}>
+            Review before saving
+          </h2>
           <p>
             Existing values are kept by default. Select entries and fields to
             import. Lists add to existing items; no existing records are
@@ -811,8 +814,8 @@ export function ResumeWizard({
         ? "Your name, headline, and introduction are complete."
         : publishMissing.map(label).join(", ");
     return (
-      <section className="space-y-4 rounded-xl border bg-card p-5">
-        <h2 className="text-xl font-semibold">Review and publish</h2>
+      <section className={`space-y-4 ${editorPanelClass} p-5 sm:p-6`}>
+        <h2 className={`${editorHeadingClass} text-xl`}>Review and publish</h2>
         {flow.saved && (
           <div role="status" className="space-y-2">
             <h3 className="font-semibold">Saved to your private draft</h3>
@@ -889,7 +892,7 @@ export function ResumeWizard({
     return (
       <nav
         aria-label="Step actions"
-        className="sticky bottom-3 z-10 flex flex-col items-stretch gap-2 rounded-xl border bg-card p-3 shadow-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3"
+        className={`sticky bottom-3 z-10 flex flex-col items-stretch gap-2 ${editorPanelClass} p-3 shadow-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3`}
       >
         <div className="flex flex-wrap items-center gap-2">
           {previous && (
@@ -902,7 +905,13 @@ export function ResumeWizard({
               role="status"
               className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-600/40 bg-amber-500/10 px-3 py-1.5"
             >
-              <span className="text-sm font-medium">Unsaved changes</span>
+              <span className="flex items-center gap-2 text-sm font-medium">
+                <span
+                  aria-hidden="true"
+                  className="size-2 rounded-full bg-amber-500"
+                />
+                Unsaved changes
+              </span>
               <Button
                 size="sm"
                 onClick={() => void saveStep()}
@@ -952,49 +961,61 @@ export function ResumeWizard({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Resume</h1>
-        <p className="mt-2 text-muted-foreground">
-          Work through one section at a time, then save your private draft.
-          Nothing is published until you choose to publish.
-        </p>
-      </div>
-      <EditorPublicationControl
-        reviewing={reviewing}
-        savePending={savePending}
-      />
-      <StepNav step={step} summaries={summaries} onSelect={go} />
-      <p role="status" aria-live="polite">
-        {flow.stage}
-        {flow.analyzing ? ` · ${flow.elapsed}s elapsed` : ""}
-      </p>
-      <p role="alert" className="text-destructive">
-        {flow.error}
-      </p>
-      <div className="space-y-6">
-        {!data && !reviewing && <ResumeUnavailableNotice />}
-        <section aria-labelledby="step-heading" className="space-y-6">
+      <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+        <div className="space-y-5 lg:sticky lg:top-24">
           <div>
-            <h2
-              id="step-heading"
-              ref={stepHeading}
-              tabIndex={-1}
-              className="rounded text-2xl font-bold focus-visible:outline-2 focus-visible:outline-offset-4"
-            >
-              {STEP_LABELS[step]}
-            </h2>
-            <p className="text-muted-foreground">{descriptions[step]}</p>
+            <h1 className={`${editorHeadingClass} text-3xl sm:text-4xl`}>
+              Resume
+            </h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Work through one section at a time, then save your private draft.
+              Nothing is published until you choose to publish.
+            </p>
           </div>
-          {step === "profile" && profileStep()}
-          {step === "skills" && skillsStep()}
-          {step === "projects" && projectsStep()}
-          {step === "experience" && experienceStep()}
-          {step === "education" && educationStep()}
-          {step === "contact" && contactStep()}
-          {step === "review" && reviewStep()}
-        </section>
+          <StepNav step={step} summaries={summaries} onSelect={go} />
+          <EditorPublicationControl
+            reviewing={reviewing}
+            savePending={savePending}
+          />
+        </div>
+        <div className="min-w-0 space-y-6">
+          {flow.stage || flow.analyzing ? (
+            <p role="status" aria-live="polite">
+              {flow.stage}
+              {flow.analyzing ? ` · ${flow.elapsed}s elapsed` : ""}
+            </p>
+          ) : null}
+          {flow.error ? (
+            <p role="alert" className="text-destructive">
+              {flow.error}
+            </p>
+          ) : null}
+          <div className="space-y-6">
+            {!data && !reviewing && <ResumeUnavailableNotice />}
+            <section aria-labelledby="step-heading" className="space-y-6">
+              <div>
+                <h2
+                  id="step-heading"
+                  ref={stepHeading}
+                  tabIndex={-1}
+                  className={`rounded ${editorHeadingClass} text-2xl focus-visible:outline-2 focus-visible:outline-offset-4`}
+                >
+                  {STEP_LABELS[step]}
+                </h2>
+                <p className="text-muted-foreground">{descriptions[step]}</p>
+              </div>
+              {step === "profile" && profileStep()}
+              {step === "skills" && skillsStep()}
+              {step === "projects" && projectsStep()}
+              {step === "experience" && experienceStep()}
+              {step === "education" && educationStep()}
+              {step === "contact" && contactStep()}
+              {step === "review" && reviewStep()}
+            </section>
+          </div>
+          {stepFooter()}
+        </div>
       </div>
-      {stepFooter()}
       <ConfirmDialog
         open={pendingLeave !== null}
         title="Leave with unsaved changes?"

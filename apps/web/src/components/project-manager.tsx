@@ -12,6 +12,11 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import type { StepEditControls } from "@/lib/resume-wizard";
 import { useStepEdits } from "@/lib/use-step-edits";
 import { ProjectSaveButton } from "@/components/project-save-button";
+import {
+  editorHeadingClass,
+  editorInputClass,
+  editorPanelClass,
+} from "@/components/editor/editor-primitives";
 import { Spinner } from "@/components/ui/spinner";
 import { FieldAiWriting } from "@/components/ai-writing-assistant";
 import { manualFacts } from "@/lib/resume-import";
@@ -132,14 +137,14 @@ function ProjectScreenshotControl({
   }
 
   return (
-    <div className="space-y-3 rounded-md border p-4">
+    <div className="space-y-3 rounded-md border bg-muted/30 p-4 sm:p-5">
       <h3 className="text-sm font-semibold">Project screenshot</h3>
       <p className="text-sm text-muted-foreground">
         Screenshot uploads save to your draft automatically. Field changes save
         with the step&apos;s Save changes button.
       </p>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-        <div className="relative h-20 w-32 shrink-0 overflow-hidden rounded-md border bg-muted">
+        <div className="relative h-20 w-32 shrink-0 overflow-hidden rounded-[4px] border bg-background">
           {imageSrc ? (
             <Image
               src={imageSrc}
@@ -479,8 +484,6 @@ export function ProjectManager({
     onDirtyChange,
     onControls,
   });
-  const inputClass =
-    "min-h-11 w-full min-w-0 rounded-md border border-input px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
   const messages = (
     <>
       {error ? (
@@ -523,7 +526,7 @@ export function ProjectManager({
           <h3
             ref={heading}
             tabIndex={-1}
-            className="rounded text-xl font-bold focus-visible:outline-2 focus-visible:outline-offset-4"
+            className={`rounded ${editorHeadingClass} text-xl focus-visible:outline-2 focus-visible:outline-offset-4`}
           >
             {mode === "create"
               ? "Add project"
@@ -535,7 +538,7 @@ export function ProjectManager({
           <h2
             ref={heading}
             tabIndex={-1}
-            className="rounded text-xl font-bold focus-visible:outline-2 focus-visible:outline-offset-4"
+            className={`rounded ${editorHeadingClass} text-xl focus-visible:outline-2 focus-visible:outline-offset-4`}
           >
             {mode === "create"
               ? "Add project"
@@ -566,7 +569,7 @@ export function ProjectManager({
             event.preventDefault();
             void saveForm();
           }}
-          className="space-y-5"
+          className={`space-y-5 ${editorPanelClass} p-5 sm:p-6`}
           noValidate
         >
           {mode === "edit" ? (
@@ -599,7 +602,7 @@ export function ProjectManager({
                 </label>
                 <input
                   id="project-slug"
-                  className={inputClass}
+                  className={editorInputClass}
                   value={slugTouched ? values.slug : slugify(values.title)}
                   maxLength={100}
                   disabled={pending}
@@ -630,7 +633,7 @@ export function ProjectManager({
             </label>
             <input
               id="project-title"
-              className={inputClass}
+              className={editorInputClass}
               value={values.title}
               maxLength={200}
               disabled={pending}
@@ -648,7 +651,7 @@ export function ProjectManager({
             </label>
             <textarea
               id="project-summary"
-              className={`${inputClass} min-h-28`}
+              className={`${editorInputClass} min-h-28`}
               value={values.summary}
               maxLength={1000}
               disabled={pending}
@@ -679,7 +682,7 @@ export function ProjectManager({
             </label>
             <input
               id="project-technologies"
-              className={inputClass}
+              className={editorInputClass}
               value={values.technologies}
               disabled={pending}
               onChange={(event) =>
@@ -699,7 +702,7 @@ export function ProjectManager({
             </label>
             <textarea
               id="project-highlights"
-              className={`${inputClass} min-h-24`}
+              className={`${editorInputClass} min-h-24`}
               value={values.highlights}
               disabled={pending}
               onChange={(event) =>
@@ -720,7 +723,7 @@ export function ProjectManager({
             </label>
             <input
               id="project-repository"
-              className={inputClass}
+              className={editorInputClass}
               value={values.repository_url}
               maxLength={1024}
               disabled={pending}
@@ -738,7 +741,7 @@ export function ProjectManager({
             </label>
             <input
               id="project-demo"
-              className={inputClass}
+              className={editorInputClass}
               value={values.demo_url}
               maxLength={1024}
               disabled={pending}
@@ -761,7 +764,7 @@ export function ProjectManager({
               min={0}
               max={MAX_ORDER}
               step={1}
-              className={inputClass}
+              className={editorInputClass}
               value={values.display_order}
               disabled={pending}
               onChange={(event) =>
@@ -820,7 +823,7 @@ export function ProjectManager({
             </p>
           ) : null}
           {!projects.length && listStatus === "ok" ? (
-            <p className="py-8 text-sm text-muted-foreground">
+            <p className="rounded-md border border-dashed px-5 py-10 text-center text-sm text-muted-foreground">
               No projects yet. Add one above.
             </p>
           ) : null}
@@ -843,9 +846,12 @@ export function ProjectManager({
                 );
               };
               return (
-                <Card key={project.id} className="min-w-0 p-4 sm:p-5">
+                <Card
+                  key={project.id}
+                  className="min-w-0 p-4 transition-colors hover:border-foreground/30 sm:p-5"
+                >
                   <div className="grid min-w-0 grid-cols-[80px_minmax(0,1fr)] items-start gap-4 sm:grid-cols-[112px_minmax(0,1fr)]">
-                    <div className="relative aspect-[4/3] overflow-hidden rounded-md border bg-muted">
+                    <div className="relative aspect-[4/3] overflow-hidden rounded-[4px] border bg-background">
                       {thumbnail ? (
                         <Image
                           src={thumbnail}
@@ -999,7 +1005,7 @@ export function ProjectManager({
               );
             })}
           </div>
-          <div className="sticky bottom-4 z-10 space-y-3 rounded-lg border bg-background p-4 shadow-md">
+          <div className="sticky bottom-4 z-10 space-y-3 rounded-md border bg-card p-4 shadow-sm">
             {!deleteTarget ? messages : null}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p role="status" className="text-sm text-muted-foreground">
