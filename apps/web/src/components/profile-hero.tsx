@@ -42,10 +42,7 @@ export function ProfileHero({
           <p className="hero-description">{profile.introduction}</p>
           <div className="hero-actions">
             <Button asChild size="lg" className="hero-button">
-              <a href={contactHref}>
-                Get in touch
-                <span aria-hidden="true">→</span>
-              </a>
+              <a href={contactHref}>Get in touch</a>
             </Button>
             <Button asChild variant="outline" size="lg" className="hero-button">
               <Link href={resumeHref}>
