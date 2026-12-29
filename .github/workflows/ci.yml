@@ -132,12 +132,17 @@ jobs:
         run: test -n "$RENDER_API_KEY" || { echo 'Set the RENDER_API_KEY repository secret.'; exit 1; }
       - name: Trigger backend deploy for the pushed commit
         run: |
-          response="$(curl -sS -f -X POST \
+          http_code="$(curl -sS -o "$RUNNER_TEMP/api-deploy.json" -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $RENDER_API_KEY" \
             -H "Content-Type: application/json" \
             -d "{\"commitId\":\"$GITHUB_SHA\",\"clearCache\":\"do_not_clear\"}" \
             "https://api.render.com/v1/services/$API_SERVICE_ID/deploys")"
-          echo "$response" | jq -r '.id' > "$RUNNER_TEMP/api-deploy-id"
+          cat "$RUNNER_TEMP/api-deploy.json"
+          if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
+            echo "::error::Render API returned HTTP $http_code when triggering the backend deploy (see response above)."
+            exit 1
+          fi
+          jq -r '.id' "$RUNNER_TEMP/api-deploy.json" > "$RUNNER_TEMP/api-deploy-id"
         # Backend first, then frontend — the web app tolerates a stale API
         # (checked-in resume fallback), but the reverse pairing breaks /api/health.
       - name: Wait for backend deploy to go live
@@ -157,12 +162,17 @@ jobs:
           echo "::error::Timed out waiting for the backend deploy"; exit 1
       - name: Trigger frontend deploy for the pushed commit
         run: |
-          response="$(curl -sS -f -X POST \
+          http_code="$(curl -sS -o "$RUNNER_TEMP/web-deploy.json" -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $RENDER_API_KEY" \
             -H "Content-Type: application/json" \
             -d "{\"commitId\":\"$GITHUB_SHA\",\"clearCache\":\"do_not_clear\"}" \
             "https://api.render.com/v1/services/$WEB_SERVICE_ID/deploys")"
-          echo "$response" | jq -r '.id' > "$RUNNER_TEMP/web-deploy-id"
+          cat "$RUNNER_TEMP/web-deploy.json"
+          if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
+            echo "::error::Render API returned HTTP $http_code when triggering the frontend deploy (see response above)."
+            exit 1
+          fi
+          jq -r '.id' "$RUNNER_TEMP/web-deploy.json" > "$RUNNER_TEMP/web-deploy-id"
       - name: Wait for frontend deploy to go live
         run: |
           deploy_id="$(cat "$RUNNER_TEMP/web-deploy-id")"
