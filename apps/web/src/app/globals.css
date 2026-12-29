@@ -616,12 +616,24 @@ button {
   animation-delay: calc(var(--hero-i, 0) * 70ms);
 }
 
-.hero-copy > *:nth-child(1) { --hero-i: 0; }
-.hero-copy > *:nth-child(2) { --hero-i: 1; }
-.hero-copy > *:nth-child(3) { --hero-i: 2; }
-.hero-copy > *:nth-child(4) { --hero-i: 3; }
-.hero-copy > *:nth-child(5) { --hero-i: 4; }
-.hero-copy > *:nth-child(6) { --hero-i: 5; }
+.hero-copy > *:nth-child(1) {
+  --hero-i: 0;
+}
+.hero-copy > *:nth-child(2) {
+  --hero-i: 1;
+}
+.hero-copy > *:nth-child(3) {
+  --hero-i: 2;
+}
+.hero-copy > *:nth-child(4) {
+  --hero-i: 3;
+}
+.hero-copy > *:nth-child(5) {
+  --hero-i: 4;
+}
+.hero-copy > *:nth-child(6) {
+  --hero-i: 5;
+}
 
 .hero-grid {
   position: relative;
