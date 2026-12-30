@@ -182,18 +182,22 @@ jobs:
         env:
           VERCEL_PROJECT_ID: prj_VXii6uwjoJQEVC3vxKNENSa7hEjk
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      - name: Check staged apps before promotion
-        run: |
-          node scripts/deployment-smoke.mjs api "$RUNNER_TEMP/api-deploy.json"
-          node scripts/deployment-smoke.mjs web "$RUNNER_TEMP/web-deploy.json"
+      - name: Check staged backend before promotion
+        run: node scripts/deployment-smoke.mjs api "$RUNNER_TEMP/api-deploy.json"
         env:
+          VERCEL_PROJECT_ID: prj_zCARYAVtSKyajyNtlApkIu54eg1b
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      - name: Check staged frontend before promotion
+        run: node scripts/deployment-smoke.mjs web "$RUNNER_TEMP/web-deploy.json"
+        env:
+          VERCEL_PROJECT_ID: prj_VXii6uwjoJQEVC3vxKNENSa7hEjk
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       - name: Promote backend, then frontend
         run: |
           api_url="$(node scripts/deployment-smoke.mjs url "$RUNNER_TEMP/api-deploy.json")"
           web_url="$(node scripts/deployment-smoke.mjs url "$RUNNER_TEMP/web-deploy.json")"
-          vercel promote "$api_url" --cwd apps/api --yes --scope quantum-data1
-          vercel promote "$web_url" --yes --scope quantum-data1
+          VERCEL_PROJECT_ID=prj_zCARYAVtSKyajyNtlApkIu54eg1b vercel promote "$api_url" --cwd apps/api --yes --scope quantum-data1
+          VERCEL_PROJECT_ID=prj_VXii6uwjoJQEVC3vxKNENSa7hEjk vercel promote "$web_url" --yes --scope quantum-data1
           {
             echo '### Production deployment'
             echo "Commit: $GITHUB_SHA"
@@ -202,11 +206,15 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      - name: Verify live domains and frontend-to-API reads
-        run: |
-          node scripts/deployment-smoke.mjs api https://online-resume-api.vercel.app
-          node scripts/deployment-smoke.mjs web https://online-resume-web.vercel.app
+      - name: Verify live backend domain
+        run: node scripts/deployment-smoke.mjs api https://online-resume-api.vercel.app
         env:
+          VERCEL_PROJECT_ID: prj_zCARYAVtSKyajyNtlApkIu54eg1b
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      - name: Verify live frontend domain and frontend-to-API reads
+        run: node scripts/deployment-smoke.mjs web https://online-resume-web.vercel.app
+        env:
+          VERCEL_PROJECT_ID: prj_VXii6uwjoJQEVC3vxKNENSa7hEjk
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       - name: Report incomplete release
         if: failure()
