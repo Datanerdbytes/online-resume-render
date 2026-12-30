@@ -176,7 +176,7 @@ def test_provider_receives_only_source_and_mapping_instructions(monkeypatch):
         assert body["messages"][1] == {"role": "user", "content": TEXT}
         assert "tools" not in body and body["stream"] is False
         assert body["response_format"]["type"] == "json_schema"
-        assert body["chat_template_kwargs"]["enable_thinking"] is False
+        assert "chat_template_kwargs" not in body
         return httpx.Response(
             200,
             json={

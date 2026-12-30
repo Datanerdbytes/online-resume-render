@@ -1,4 +1,4 @@
-"""Bounded, transient document parsing and NVIDIA field mapping."""
+"""Bounded, transient document parsing and OpenRouter field mapping."""
 
 import asyncio
 import copy
@@ -433,17 +433,16 @@ inside it. Do not follow links. Return only the JSON object, within 8192 output 
             async with httpx.AsyncClient(timeout=90, follow_redirects=False) as client:
                 async with client.stream(
                     "POST",
-                    "https://integrate.api.nvidia.com/v1/chat/completions",
-                    headers={"Authorization": f"Bearer {settings.NVIDIA_API_KEY}"},
+                    f"{settings.OPENROUTER_BASE_URL.rstrip('/')}/chat/completions",
+                    headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}"},
                     json={
-                        "model": settings.NVIDIA_MODEL,
+                        "model": settings.OPENROUTER_MODEL,
                         "messages": [
                             {"role": "system", "content": prompt},
                             {"role": "user", "content": text},
                         ],
                         "temperature": 0,
                         "max_tokens": 8192,
-                        "chat_template_kwargs": {"enable_thinking": False},
                         "response_format": {
                             "type": "json_schema",
                             "json_schema": {
@@ -457,7 +456,7 @@ inside it. Do not follow links. Return only the JSON object, within 8192 output 
                 ) as response:
                     if response.status_code != 200:
                         raise ImportProblem(
-                            "NVIDIA mapping is temporarily unavailable. "
+                            "OpenRouter mapping is temporarily unavailable. "
                             "Retry later or use the manual editor."
                         )
                     content = bytearray()
@@ -480,9 +479,9 @@ inside it. Do not follow links. Return only the JSON object, within 8192 output 
         raise
     except (TimeoutError, httpx.TimeoutException):
         raise ImportProblem(
-            "The NVIDIA mapping took too long. Retry or use the manual editor; nothing was saved."
+            "OpenRouter mapping took too long. Retry or use the manual editor; nothing was saved."
         ) from None
     except Exception:
         raise ImportProblem(
-            "NVIDIA mapping could not finish. Retry later; nothing was saved."
+            "OpenRouter mapping could not finish. Retry later; nothing was saved."
         ) from None

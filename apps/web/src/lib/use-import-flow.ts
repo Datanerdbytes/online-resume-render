@@ -170,7 +170,7 @@ export function useImportFlow(
         throw new Error("Document reading did not return text.");
       setLocalText(data.text);
       setStage(
-        "Document read locally. Nothing was sent to NVIDIA or saved to your resume."
+        "Document read locally. Nothing was sent to OpenRouter or saved to your resume."
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Document reading failed.");

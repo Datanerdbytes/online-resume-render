@@ -124,8 +124,9 @@ export function AiWritingAssistant({
       className="space-y-3 rounded-lg border border-dashed bg-muted/30 p-3"
     >
       <p className="text-sm">
-        AI uses the resume facts for this field and sends them to NVIDIA. Review
-        accuracy before using a suggestion. Nothing is saved automatically.
+        AI uses the resume facts for this field and sends them to OpenRouter.
+        Review accuracy before using a suggestion. Nothing is saved
+        automatically.
       </p>
       <details>
         <summary className="cursor-pointer text-sm underline">

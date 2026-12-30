@@ -77,10 +77,10 @@ def write_field(body: WritingRequest) -> WritingResult:
             async with httpx.AsyncClient(timeout=30, follow_redirects=False) as client:
                 async with client.stream(
                     "POST",
-                    "https://integrate.api.nvidia.com/v1/chat/completions",
-                    headers={"Authorization": f"Bearer {settings.NVIDIA_API_KEY}"},
+                    f"{settings.OPENROUTER_BASE_URL.rstrip('/')}/chat/completions",
+                    headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}"},
                     json={
-                        "model": settings.NVIDIA_MODEL,
+                        "model": settings.OPENROUTER_MODEL,
                         "messages": [
                             {"role": "system", "content": prompt},
                             {
@@ -98,7 +98,6 @@ def write_field(body: WritingRequest) -> WritingResult:
                         "temperature": 0,
                         "max_tokens": 1200,
                         "stream": False,
-                        "chat_template_kwargs": {"enable_thinking": False},
                         "response_format": {
                             "type": "json_schema",
                             "json_schema": {
