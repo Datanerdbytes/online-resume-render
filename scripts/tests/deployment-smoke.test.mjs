@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  SmokeCheckError,
   deploymentUrl,
   smoke,
   validateResponse,
@@ -152,4 +153,43 @@ test("stop immediately if a request fails", () => {
     })
   );
   assert.equal(calls, 1);
+});
+
+test("report safe SmokeCheckError messages without leaking response bodies", () => {
+  assert.throws(
+    () =>
+      validateResponse("web", "/api/public/resume", {
+        status: 404,
+        body: '{"detail":"secret-value"}',
+      }),
+    (error) => {
+      assert.ok(error instanceof SmokeCheckError);
+      assert.equal(error.message.includes("secret-value"), false);
+      return true;
+    }
+  );
+  assert.throws(
+    () =>
+      validateResponse("web", "/api/public/projects", {
+        status: 404,
+        body: "The deployment could not be found on Vercel.\nDEPLOYMENT_NOT_FOUND",
+      }),
+    (error) => {
+      assert.ok(error instanceof SmokeCheckError);
+      assert.match(error.message, /non-JSON HTTP 404/);
+      return true;
+    }
+  );
+  assert.throws(
+    () =>
+      validateResponse("web", "/api/health", {
+        status: 502,
+        body: '{"status":"unavailable"}',
+      }),
+    (error) => {
+      assert.ok(error instanceof SmokeCheckError);
+      assert.equal(error.message, "web /api/health returned HTTP 502");
+      return true;
+    }
+  );
 });

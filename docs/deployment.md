@@ -18,11 +18,12 @@ manual runs on other branches cannot deploy.
    build outputs using `--prebuilt --prod --skip-domain`. Neither live domain
    changes during staging.
 6. Check staged API health, real database readiness, resume and project reads.
-   Check the staged frontend homepage and its health, resume and project proxies.
-   Protected deployment checks use `vercel curl`; no protection settings are
-   disabled. Requests are read-only.
-7. After both sets of checks pass, promote the API, then the frontend. Check
-   the stable live domains again to verify frontend-to-API reads.
+7. Promote the API and verify the live API domain.
+8. Check the staged frontend homepage and its health, resume and project proxies
+   against the promoted live API. Protected deployment checks use `vercel curl`;
+   no protection settings are disabled. Requests are read-only.
+9. Promote the frontend and verify the live frontend domain and frontend-to-API
+   reads.
 
 Production runs are serialized and an in-progress release is not cancelled by
 another push. Pull request checks can be cancelled when a newer commit arrives.
@@ -88,11 +89,13 @@ schema changes and arrange a backup before doing so. Keep old and new
 application versions compatible during the rollout; production data is never
 seeded automatically.
 
-These are two independent Vercel projects; promotion is not atomic. Staging
-failures leave the live domains unchanged. If promotion or the final live checks
-fail, inspect both projects before retrying. The Actions summary lists staged
-URLs and the exact Git commit. The staged frontend uses the configured stable
-backend origin, so its new-backend integration is checked after promotion.
+These are two independent Vercel projects; promotion is not atomic. Backend
+staging failures leave both live domains unchanged. The staged frontend is
+checked after backend promotion so its proxy routes are verified against the
+live backend before frontend promotion; if staged frontend checks fail, the
+already-verified backend remains live and the frontend domain stays unchanged.
+If promotion or the final live checks fail, inspect both projects before
+retrying. The Actions summary lists staged URLs and the exact Git commit.
 
 For a bad release, inspect the failed workflow run and prepare a reviewed forward
 fix through GitHub Actions. Any needed rollback must be implemented as an authorized

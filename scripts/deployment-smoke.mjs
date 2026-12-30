@@ -3,6 +3,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+export class SmokeCheckError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "SmokeCheckError";
+  }
+}
+
 export function deploymentUrl(value) {
   const result = JSON.parse(value);
   // The CLI wraps JSON in agent mode and returns the deployment directly in CI.
@@ -11,7 +18,7 @@ export function deploymentUrl(value) {
     (result.status !== undefined && result.status !== "ok") ||
     deployment.readyState !== "READY"
   ) {
-    throw new Error("Deployment is not ready; refusing promotion.");
+    throw new SmokeCheckError("Deployment is not ready; refusing promotion.");
   }
   const url = new URL(deployment.url);
   if (
@@ -19,7 +26,9 @@ export function deploymentUrl(value) {
     !url.hostname.endsWith(".vercel.app") ||
     url.origin !== deployment.url
   ) {
-    throw new Error("Unexpected deployment origin; refusing promotion.");
+    throw new SmokeCheckError(
+      "Unexpected deployment origin; refusing promotion."
+    );
   }
   return url.origin;
 }
@@ -43,15 +52,24 @@ export function validateResponse(kind, path, rawResponse) {
   const { status, body } = parseResponse(rawResponse);
 
   if (body.includes("Sign in")) {
-    throw new Error("Authentication or sign-in screen detected.");
+    throw new SmokeCheckError(
+      `${kind} ${path}: authentication or sign-in screen detected.`
+    );
   }
 
   if (path.endsWith("/health") || path.endsWith("/ready")) {
     if (status !== 200) {
-      throw new Error(`${kind} ${path} returned HTTP ${status}`);
+      throw new SmokeCheckError(`${kind} ${path} returned HTTP ${status}`);
     }
-    const data = JSON.parse(body);
-    if (data.status !== "ok") throw new Error("Health/readiness check failed.");
+    let data;
+    try {
+      data = JSON.parse(body);
+    } catch {
+      throw new SmokeCheckError(`${kind} ${path} returned invalid JSON`);
+    }
+    if (data.status !== "ok") {
+      throw new SmokeCheckError(`${kind} ${path} check failed.`);
+    }
     return;
   }
 
@@ -60,15 +78,24 @@ export function validateResponse(kind, path, rawResponse) {
     if (path === "/") {
       return;
     }
-    const data = JSON.parse(body);
+    let data;
+    try {
+      data = JSON.parse(body);
+    } catch {
+      throw new SmokeCheckError(
+        `${kind} ${path} returned non-JSON HTTP 404 response`
+      );
+    }
     if (data.detail !== "Portfolio not published") {
-      throw new Error(`Unexpected 404 response on ${path}: ${body}`);
+      throw new SmokeCheckError(`Unexpected 404 response on ${kind} ${path}`);
     }
     return;
   }
 
   if (status !== 200) {
-    throw new Error(`${kind} ${path} returned unexpected HTTP ${status}`);
+    throw new SmokeCheckError(
+      `${kind} ${path} returned unexpected HTTP ${status}`
+    );
   }
 
   if (path === "/") {
@@ -76,14 +103,21 @@ export function validateResponse(kind, path, rawResponse) {
       !body.includes('id="main-content"') ||
       !body.includes('id="projects"')
     ) {
-      throw new Error("Portfolio homepage did not render.");
+      throw new SmokeCheckError("Portfolio homepage did not render.");
     }
     return;
   }
-  const data = JSON.parse(body);
+  let data;
+  try {
+    data = JSON.parse(body);
+  } catch {
+    throw new SmokeCheckError(`${kind} ${path} returned invalid JSON`);
+  }
   if (path.endsWith("/resume")) {
     if (!data.profile?.name || !Array.isArray(data.skills)) {
-      throw new Error("Resume read did not return stored profile data.");
+      throw new SmokeCheckError(
+        "Resume read did not return stored profile data."
+      );
     }
   } else if (path.endsWith("/projects")) {
     if (
@@ -96,10 +130,12 @@ export function validateResponse(kind, path, rawResponse) {
           Array.isArray(item.technologies)
       )
     ) {
-      throw new Error(`${kind} project read returned an invalid response.`);
+      throw new SmokeCheckError(
+        `${kind} project read returned an invalid response.`
+      );
     }
   } else {
-    throw new Error("Unknown smoke check.");
+    throw new SmokeCheckError(`Unknown smoke check: ${path}`);
   }
 }
 
@@ -127,6 +163,7 @@ if (
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
   const [kind, target] = process.argv.slice(2);
+  let currentPath = null;
   try {
     const origin = target?.startsWith("https://")
       ? target
@@ -134,8 +171,9 @@ if (
     if (kind === "url") {
       console.log(origin);
     } else {
-      smoke(kind, origin, (path, url) =>
-        execFileSync(
+      smoke(kind, origin, (path, url) => {
+        currentPath = path;
+        return execFileSync(
           "vercel",
           [
             "--scope",
@@ -163,14 +201,28 @@ if (
             timeout: 120_000,
             maxBuffer: 4 * 1024 * 1024,
           }
-        )
+        );
+      });
+    }
+  } catch (error) {
+    // Keep credential-bearing response bodies and CLI errors out of CI logs.
+    if (error instanceof SmokeCheckError) {
+      console.error(`Deployment smoke check failed: ${error.message}`);
+    } else if (
+      error &&
+      typeof error === "object" &&
+      "status" in error &&
+      typeof error.status === "number" &&
+      currentPath
+    ) {
+      console.error(
+        `Deployment smoke check failed: request exited with status ${error.status} for ${kind} ${currentPath}.`
+      );
+    } else {
+      console.error(
+        "Deployment smoke check failed; inspect the deployment's health and data routes."
       );
     }
-  } catch {
-    // Keep credential-bearing response bodies and CLI errors out of CI logs.
-    console.error(
-      "Deployment smoke check failed; inspect the deployment's health and data routes."
-    );
     process.exitCode = 1;
   }
 }
