@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import settings
 from app.schemas.resume_import import WRITING_FIELDS, WritingRequest
-from app.services.resume_extraction import ImportProblem
+from app.services.resume_extraction import ImportProblem, _log_provider_error
 
 
 class WritingResult(BaseModel):
@@ -73,90 +73,106 @@ def write_field(body: WritingRequest) -> WritingResult:
         prompt += " Write one or two short paragraphs focused only on this entry."
 
     async def generate():
-        async with asyncio.timeout(30):
-            async with httpx.AsyncClient(timeout=30, follow_redirects=False) as client:
-                async with client.stream(
-                    "POST",
-                    f"{settings.OPENROUTER_BASE_URL.rstrip('/')}/chat/completions",
-                    headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}"},
-                    json={
-                        "model": settings.OPENROUTER_MODEL,
-                        "messages": [
-                            {"role": "system", "content": prompt},
-                            {
-                                "role": "user",
-                                "content": json.dumps(
-                                    {
-                                        "field": body.field,
-                                        "facts": body.facts,
-                                        "current_text": body.current_text,
-                                        "guidance": body.guidance,
-                                    }
-                                ),
-                            },
-                        ],
-                        "temperature": 0,
-                        "max_tokens": 1200,
-                        "stream": False,
-                        "response_format": {
-                            "type": "json_schema",
-                            "json_schema": {
-                                "name": "field_writing",
-                                "strict": True,
-                                "schema": {
-                                    "type": "object",
-                                    "additionalProperties": False,
-                                    "required": ["text"],
-                                    "properties": {
-                                        "text": {
-                                            "type": "string",
-                                            "minLength": 1,
-                                            "maxLength": limit,
-                                        }
-                                    },
-                                },
-                            },
+        url = f"{settings.OPENROUTER_BASE_URL.rstrip('/')}/chat/completions"
+        headers = {"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}"}
+        payload = {
+            "model": settings.OPENROUTER_MODEL,
+            "messages": [
+                {"role": "system", "content": prompt},
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        {
+                            "field": body.field,
+                            "facts": body.facts,
+                            "current_text": body.current_text,
+                            "guidance": body.guidance,
+                        }
+                    ),
+                },
+            ],
+            "temperature": 0,
+            "max_tokens": 1200,
+            "stream": False,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "field_writing",
+                    "strict": True,
+                    "schema": {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["text"],
+                        "properties": {
+                            "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": limit,
+                            }
                         },
                     },
-                ) as response:
-                    if response.status_code != 200:
-                        raise ImportProblem(
-                            "AI writing is temporarily unavailable. Your text is unchanged."
-                        )
-                    content = bytearray()
-                    async for chunk in response.aiter_bytes():
-                        content.extend(chunk)
-                        if len(content) > 32000:
-                            raise ImportProblem(
-                                "The AI draft was too large. Your text is unchanged."
+                },
+            },
+        }
+        async with asyncio.timeout(30):
+            async with httpx.AsyncClient(timeout=30, follow_redirects=False) as client:
+                content = bytearray()
+                for attempt in range(2):
+                    async with client.stream(
+                        "POST",
+                        url,
+                        headers=headers,
+                        json=payload,
+                    ) as response:
+                        if response.status_code != 200:
+                            err_body = await response.aread()
+                            _log_provider_error(
+                                response.status_code, err_body[:4096], "OpenRouter writing"
                             )
-                    choice = json.loads(content)["choices"][0]
-                    if choice.get("finish_reason") != "stop":
-                        raise ImportProblem("The AI draft was incomplete. Your text is unchanged.")
-                    result = WritingResult.model_validate(json.loads(choice["message"]["content"]))
-                    result.text = result.text.strip()
-                    if not result.text or len(result.text) > limit:
-                        raise ImportProblem(
-                            "The AI draft did not fit this field. Your text is unchanged."
-                        )
-                    if body.section == "profile" and re.search(
-                        r"\b(?:headline|introduction|about)\s*(?:\*\*)?\s*:",
-                        result.text,
-                        flags=re.IGNORECASE,
-                    ):
-                        raise ImportProblem(
-                            "The AI draft included other sections. "
-                            "Retry for only the requested field."
-                        )
-                    numbers = set(re.findall(r"\d+(?:[.,]\d+)*%?", result.text))
-                    source_numbers = set(
-                        re.findall(r"\d+(?:[.,]\d+)*%?", body.facts + " " + body.current_text)
+                            if (
+                                attempt == 0
+                                and response.status_code == 400
+                                and "response_format" in payload
+                            ):
+                                payload.pop("response_format", None)
+                                continue
+                            raise ImportProblem(
+                                "AI writing is temporarily unavailable. Your text is unchanged."
+                            )
+                        content = bytearray()
+                        async for chunk in response.aiter_bytes():
+                            content.extend(chunk)
+                            if len(content) > 32000:
+                                raise ImportProblem(
+                                    "The AI draft was too large. Your text is unchanged."
+                                )
+                        break
+                choice = json.loads(content)["choices"][0]
+                if choice.get("finish_reason") != "stop":
+                    raise ImportProblem("The AI draft was incomplete. Your text is unchanged.")
+                result = WritingResult.model_validate(json.loads(choice["message"]["content"]))
+                result.text = result.text.strip()
+                if not result.text or len(result.text) > limit:
+                    raise ImportProblem(
+                        "The AI draft did not fit this field. Your text is unchanged."
                     )
-                    if numbers - source_numbers:
-                        raise ImportProblem(
-                            "The AI draft added an unsupported number. Retry or write manually."
-                        )
-                    return result
+                if body.section == "profile" and re.search(
+                    r"\b(?:headline|introduction|about)\s*(?:\*\*)?\s*:",
+                    result.text,
+                    flags=re.IGNORECASE,
+                ):
+                    raise ImportProblem(
+                        "The AI draft included other sections. Retry for only the requested field."
+                    )
+                numbers = set(re.findall(r"\d+(?:[.,]\d+)*%?", result.text))
+                source_numbers = set(
+                    re.findall(r"\d+(?:[.,]\d+)*%?", body.facts + " " + body.current_text)
+                )
+                if numbers - source_numbers:
+                    raise ImportProblem(
+                        "The AI draft added an unsupported number. Retry or write manually."
+                    )
+                return result
 
     try:
         return asyncio.run(generate())

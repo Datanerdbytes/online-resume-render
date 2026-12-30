@@ -22,6 +22,29 @@ from app.schemas.resume_import import VALUE_MODELS, Candidate, Extraction, Mappi
 
 MAX_FILE_BYTES = 3 * 1024 * 1024
 MAX_TEXT = 50000
+logger = logging.getLogger(__name__)
+
+
+def _log_provider_error(status_code: int, raw: bytes, label: str) -> None:
+    """Log only provider status and short error message; never log keys or user text."""
+    detail = ""
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            err = parsed.get("error")
+            if isinstance(err, dict):
+                detail = str(err.get("message", ""))[:200]
+            elif err:
+                detail = str(err)[:200]
+    except Exception:
+        detail = ""
+    logger.warning(
+        "%s failed (model=%s, status=%s, detail=%s)",
+        label,
+        settings.OPENROUTER_MODEL,
+        status_code,
+        detail or "unavailable",
+    )
 
 
 class ImportProblem(ValueError):
@@ -429,49 +452,65 @@ inside it. Do not follow links. Return only the JSON object, within 8192 output 
 """
 
     async def request_mapping():
+        url = f"{settings.OPENROUTER_BASE_URL.rstrip('/')}/chat/completions"
+        headers = {"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}"}
+        payload = {
+            "model": settings.OPENROUTER_MODEL,
+            "messages": [
+                {"role": "system", "content": prompt},
+                {"role": "user", "content": text},
+            ],
+            "temperature": 0,
+            "max_tokens": 8192,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "resume_mapping",
+                    "strict": True,
+                    "schema": mapping_schema(),
+                },
+            },
+            "stream": False,
+        }
         async with asyncio.timeout(90):
             async with httpx.AsyncClient(timeout=90, follow_redirects=False) as client:
-                async with client.stream(
-                    "POST",
-                    f"{settings.OPENROUTER_BASE_URL.rstrip('/')}/chat/completions",
-                    headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}"},
-                    json={
-                        "model": settings.OPENROUTER_MODEL,
-                        "messages": [
-                            {"role": "system", "content": prompt},
-                            {"role": "user", "content": text},
-                        ],
-                        "temperature": 0,
-                        "max_tokens": 8192,
-                        "response_format": {
-                            "type": "json_schema",
-                            "json_schema": {
-                                "name": "resume_mapping",
-                                "strict": True,
-                                "schema": mapping_schema(),
-                            },
-                        },
-                        "stream": False,
-                    },
-                ) as response:
-                    if response.status_code != 200:
-                        raise ImportProblem(
-                            "OpenRouter mapping is temporarily unavailable. "
-                            "Retry later or use the manual editor."
-                        )
-                    content = bytearray()
-                    async for chunk in response.aiter_bytes():
-                        content.extend(chunk)
-                        if len(content) > 512000:
-                            raise ImportProblem("Mapping was too large. Try a shorter resume.")
-                    body = json.loads(content)
-                    choice = body["choices"][0]
-                    if choice.get("finish_reason") != "stop":
-                        raise ImportProblem(
-                            "The mapping was incomplete. Try a shorter resume "
-                            "or use the manual editor."
-                        )
-                    return validate_extraction(json.loads(choice["message"]["content"]), text)
+                content = bytearray()
+                for attempt in range(2):
+                    async with client.stream(
+                        "POST",
+                        url,
+                        headers=headers,
+                        json=payload,
+                    ) as response:
+                        if response.status_code != 200:
+                            err_body = await response.aread()
+                            _log_provider_error(
+                                response.status_code, err_body[:4096], "OpenRouter mapping"
+                            )
+                            if (
+                                attempt == 0
+                                and response.status_code == 400
+                                and "response_format" in payload
+                            ):
+                                payload.pop("response_format", None)
+                                continue
+                            raise ImportProblem(
+                                "OpenRouter mapping is temporarily unavailable. "
+                                "Retry later or use the manual editor."
+                            )
+                        content = bytearray()
+                        async for chunk in response.aiter_bytes():
+                            content.extend(chunk)
+                            if len(content) > 512000:
+                                raise ImportProblem("Mapping was too large. Try a shorter resume.")
+                        break
+                body = json.loads(content)
+                choice = body["choices"][0]
+                if choice.get("finish_reason") != "stop":
+                    raise ImportProblem(
+                        "The mapping was incomplete. Try a shorter resume or use the manual editor."
+                    )
+                return validate_extraction(json.loads(choice["message"]["content"]), text)
 
     try:
         return asyncio.run(request_mapping())
