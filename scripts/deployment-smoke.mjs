@@ -139,7 +139,7 @@ if (
           "vercel",
           [
             "--scope",
-            "datanerdbytes-4121",
+            "quantum-data1",
             "curl",
             path,
             "--deployment",

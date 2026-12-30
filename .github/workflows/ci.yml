@@ -10,9 +10,11 @@ on:
 permissions:
   contents: read
 
-# Production deploys go through the gated deploy job below. Render's own
-# push-to-deploy (autoDeploy) is disabled so GitHub Actions is the only deploy path.
-# Do not interrupt a production rollout between backend and frontend deploys.
+# Production deploys go through the gated deploy job below: it stages both
+# Vercel projects, smoke-checks them, then promotes backend before frontend.
+# Vercel Git auto-deployments stay disabled (see vercel.json files) so GitHub
+# Actions is the only production deploy path.
+# Do not interrupt a production rollout between backend and frontend promotion.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -119,97 +121,93 @@ jobs:
     timeout-minutes: 30
     environment:
       name: production
-      url: https://online-resume-web.onrender.com
+      url: https://online-resume-web.vercel.app
     env:
-      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-      API_SERVICE_ID: srv-dbtj222fngtc73cprtm0
-      WEB_SERVICE_ID: srv-dbtj222fngtc73cprto0
+      VERCEL_ORG_ID: team_IQsWOL4NBtX0MYo8KKz1AcS3
+      VERCEL_CLI_VERSION: "64.2.0"
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@0c5e2b8115b80b4c7c5ddf6ffdd634974642d182 # v5.4.1
       - name: Require deployment credential
-        run: test -n "$RENDER_API_KEY" || { echo 'Set the RENDER_API_KEY repository secret.'; exit 1; }
-      - name: Trigger backend deploy for the pushed commit
+        run: test -n "$VERCEL_TOKEN" || { echo 'Set VERCEL_TOKEN in the production environment secrets.'; exit 1; }
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      - name: Install pinned Vercel CLI
+        run: npm install --global "vercel@$VERCEL_CLI_VERSION"
+      - name: Pull backend production settings
+        working-directory: apps/api
+        run: vercel pull --yes --environment=production --scope quantum-data1
+        env:
+          VERCEL_PROJECT_ID: prj_zCARYAVtSKyajyNtlApkIu54eg1b
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      - name: Build backend
+        working-directory: apps/api
+        run: vercel build --prod
+        env:
+          VERCEL_PROJECT_ID: prj_zCARYAVtSKyajyNtlApkIu54eg1b
+      - name: Verify backend bundle excludes local and test files
         run: |
-          http_code="$(curl -sS -o "$RUNNER_TEMP/api-deploy.json" -w '%{http_code}' -X POST \
-            -H "Authorization: Bearer $RENDER_API_KEY" \
-            -H "Content-Type: application/json" \
-            -d "{\"commitId\":\"$GITHUB_SHA\",\"clearCache\":\"do_not_clear\"}" \
-            "https://api.render.com/v1/services/$API_SERVICE_ID/deploys")"
-          cat "$RUNNER_TEMP/api-deploy.json"
-          if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
-            echo "::error::Render API returned HTTP $http_code when triggering the backend deploy (see response above)."
-            exit 1
-          fi
-          jq -r '.id' "$RUNNER_TEMP/api-deploy.json" > "$RUNNER_TEMP/api-deploy-id"
-        # Backend first, then frontend — the web app tolerates a stale API
-        # (checked-in resume fallback), but the reverse pairing breaks /api/health.
-      - name: Wait for backend deploy to go live
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const config = JSON.parse(readFileSync('apps/api/.vercel/output/functions/fastapi.func/.vc-config.json', 'utf8'));
+          assert.ok(Object.keys(config.filePathMap ?? {}).length > 0, 'Missing backend source map');
+          for (const path of Object.keys(config.filePathMap)) {
+            assert.ok(!/^(tests\/|\.env|media\/|\.pytest_cache\/|\.mypy_cache\/|\.ruff_cache\/)/.test(path), 'Backend bundle contains an excluded file');
+          }
+          console.log('Backend bundle excludes local environments, media, tests, and caches.');
+          JS
+      - name: Stage backend without changing live domains
+        working-directory: apps/api
+        run: vercel deploy --prebuilt --prod --skip-domain --yes --json --scope quantum-data1 --meta githubCommitSha="$GITHUB_SHA" > "$RUNNER_TEMP/api-deploy.json"
+        env:
+          VERCEL_PROJECT_ID: prj_zCARYAVtSKyajyNtlApkIu54eg1b
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      - name: Pull frontend production settings
+        run: vercel pull --yes --environment=production --scope quantum-data1
+        env:
+          VERCEL_PROJECT_ID: prj_VXii6uwjoJQEVC3vxKNENSa7hEjk
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      - name: Build frontend
+        run: vercel build --prod --standalone
+        env:
+          VERCEL_PROJECT_ID: prj_VXii6uwjoJQEVC3vxKNENSa7hEjk
+      - name: Stage frontend without changing live domains
+        run: vercel deploy --prebuilt --prod --skip-domain --yes --json --scope quantum-data1 --meta githubCommitSha="$GITHUB_SHA" > "$RUNNER_TEMP/web-deploy.json"
+        env:
+          VERCEL_PROJECT_ID: prj_VXii6uwjoJQEVC3vxKNENSa7hEjk
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      - name: Check staged apps before promotion
         run: |
-          deploy_id="$(cat "$RUNNER_TEMP/api-deploy-id")"
-          for attempt in $(seq 1 60); do
-            status="$(curl -sS -f -H "Authorization: Bearer $RENDER_API_KEY" \
-              "https://api.render.com/v1/services/$API_SERVICE_ID/deploys/$deploy_id" | jq -r '.status')"
-            echo "attempt $attempt: $status"
-            case "$status" in
-              live) exit 0 ;;
-              build_failed|update_failed|pre_deploy_failed|deactivated|canceled)
-                echo "::error::Backend deploy ended in '$status'"; exit 1 ;;
-            esac
-            sleep 15
-          done
-          echo "::error::Timed out waiting for the backend deploy"; exit 1
-      - name: Trigger frontend deploy for the pushed commit
+          node scripts/deployment-smoke.mjs api "$RUNNER_TEMP/api-deploy.json"
+          node scripts/deployment-smoke.mjs web "$RUNNER_TEMP/web-deploy.json"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      - name: Promote backend, then frontend
         run: |
-          http_code="$(curl -sS -o "$RUNNER_TEMP/web-deploy.json" -w '%{http_code}' -X POST \
-            -H "Authorization: Bearer $RENDER_API_KEY" \
-            -H "Content-Type: application/json" \
-            -d "{\"commitId\":\"$GITHUB_SHA\",\"clearCache\":\"do_not_clear\"}" \
-            "https://api.render.com/v1/services/$WEB_SERVICE_ID/deploys")"
-          cat "$RUNNER_TEMP/web-deploy.json"
-          if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
-            echo "::error::Render API returned HTTP $http_code when triggering the frontend deploy (see response above)."
-            exit 1
-          fi
-          jq -r '.id' "$RUNNER_TEMP/web-deploy.json" > "$RUNNER_TEMP/web-deploy-id"
-      - name: Wait for frontend deploy to go live
-        run: |
-          deploy_id="$(cat "$RUNNER_TEMP/web-deploy-id")"
-          for attempt in $(seq 1 60); do
-            status="$(curl -sS -f -H "Authorization: Bearer $RENDER_API_KEY" \
-              "https://api.render.com/v1/services/$WEB_SERVICE_ID/deploys/$deploy_id" | jq -r '.status')"
-            echo "attempt $attempt: $status"
-            case "$status" in
-              live) exit 0 ;;
-              build_failed|update_failed|pre_deploy_failed|deactivated|canceled)
-                echo "::error::Frontend deploy ended in '$status'"; exit 1 ;;
-            esac
-            sleep 15
-          done
-          echo "::error::Timed out waiting for the frontend deploy"; exit 1
-      - name: Smoke-check the live services
-        run: |
-          curl -fsS https://online-resume-api.onrender.com/api/v1/health | grep -q '"status":"ok"'
-          curl -fsS https://online-resume-api.onrender.com/api/v1/ready | grep -q '"status":"ok"'
-          curl -fsS https://online-resume-web.onrender.com/healthz | grep -q '"status":"ok"'
-          curl -fsS https://online-resume-web.onrender.com/api/health | grep -q '"status":"ok"'
-          # The homepage returns 404 when the portfolio is unpublished, which is
-          # a valid state; only a 5xx (or a connection failure) is a deploy error.
-          home_code="$(curl -sS -o /dev/null -w '%{http_code}' https://online-resume-web.onrender.com/)"
-          if [ "$home_code" -ge 500 ]; then
-            echo "::error::Homepage returned HTTP $home_code"; exit 1
-          fi
-          echo "Homepage HTTP $home_code (200 = published, 404 = unpublished). /healthz and /api/health are OK."
-      - name: Report release
-        if: success()
-        run: |
+          api_url="$(node scripts/deployment-smoke.mjs url "$RUNNER_TEMP/api-deploy.json")"
+          web_url="$(node scripts/deployment-smoke.mjs url "$RUNNER_TEMP/web-deploy.json")"
+          vercel promote "$api_url" --cwd apps/api --yes --scope quantum-data1
+          vercel promote "$web_url" --yes --scope quantum-data1
           {
             echo '### Production deployment'
             echo "Commit: $GITHUB_SHA"
-            echo 'Backend: https://online-resume-api.onrender.com (deploy live, health OK)'
-            echo 'Frontend: https://online-resume-web.onrender.com (deploy live, smoke OK)'
+            echo "Backend: $api_url"
+            echo "Frontend: $web_url"
           } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      - name: Verify live domains and frontend-to-API reads
+        run: |
+          node scripts/deployment-smoke.mjs api https://online-resume-api.vercel.app
+          node scripts/deployment-smoke.mjs web https://online-resume-web.vercel.app
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       - name: Report incomplete release
         if: failure()
-        run: echo 'Deployment failed. Inspect both services in the Render dashboard before retrying; see docs/render-deployment.md.' >> "$GITHUB_STEP_SUMMARY"
+        run: echo 'Deployment failed. If promotion already started, inspect both projects before retrying; see docs/deployment.md for recovery.' >> "$GITHUB_STEP_SUMMARY"
