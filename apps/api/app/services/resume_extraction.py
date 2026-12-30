@@ -508,8 +508,7 @@ inside it. Do not follow links. Return only the JSON object, within 8192 output 
                 choice = body["choices"][0]
                 if choice.get("finish_reason") != "stop":
                     raise ImportProblem(
-                        "The mapping was incomplete. Try a shorter resume "
-                        "or use the manual editor."
+                        "The mapping was incomplete. Try a shorter resume or use the manual editor."
                     )
                 return validate_extraction(json.loads(choice["message"]["content"]), text)
 

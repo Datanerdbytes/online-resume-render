@@ -162,8 +162,7 @@ def write_field(body: WritingRequest) -> WritingResult:
                     flags=re.IGNORECASE,
                 ):
                     raise ImportProblem(
-                        "The AI draft included other sections. "
-                        "Retry for only the requested field."
+                        "The AI draft included other sections. Retry for only the requested field."
                     )
                 numbers = set(re.findall(r"\d+(?:[.,]\d+)*%?", result.text))
                 source_numbers = set(
