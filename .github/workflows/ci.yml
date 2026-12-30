@@ -133,6 +133,14 @@ jobs:
         with:
           node-version: 24
       - uses: astral-sh/setup-uv@0c5e2b8115b80b4c7c5ddf6ffdd634974642d182 # v5.4.1
+      # The runner has no Python 3.12, and `vercel build` ignores the pinned
+      # .python-version when it is missing (falling back to 3.14, whose bundle
+      # lacks compatible native wheels such as pydantic_core). Install and
+      # PATH-expose the pinned interpreter so build and runtime agree on 3.12.
+      - name: Install pinned Python 3.12 for the backend build
+        run: |
+          uv python install 3.12
+          echo "$(dirname "$(uv python find 3.12)")" >> "$GITHUB_PATH"
       - name: Require deployment credential
         run: test -n "$VERCEL_TOKEN" || { echo 'Set VERCEL_TOKEN in the production environment secrets.'; exit 1; }
         env:
