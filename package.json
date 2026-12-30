@@ -27,7 +27,7 @@
     "zod": "^4.6.7",
     "better-auth": "1.7.16",
     "@react-email/render": "^2.3.2",
-    "minimatch": "11.0.10",
+    "minimatch": "11.0.31",
     "htmlparser2": "^12.0.0",
     "domutils": "^4.1.2"
   },
