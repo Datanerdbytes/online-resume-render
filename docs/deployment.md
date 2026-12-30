@@ -17,8 +17,7 @@ manual runs on other branches cannot deploy.
 5. Build both Vercel projects with production settings, then upload those exact
    build outputs using `--prebuilt --prod --skip-domain`. Neither live domain
    changes during staging.
-6. Apply committed production migrations through the guarded workflow step. Then
-   check staged API health, real database readiness, resume and project reads.
+6. Check staged API health, real database readiness, resume and project reads.
    Check the staged frontend homepage and its health, resume and project proxies.
    Protected deployment checks use `vercel curl`; no protection settings are
    disabled. Requests are read-only.
@@ -32,17 +31,18 @@ update these pins deliberately. Node.js 24 matches the frontend's Vercel runtime
 
 ## One-time credentials and environment
 
-The GitHub repository is `Datanerdbytes/online-portfolio`.
+The GitHub repository is `Datanerdbytes/online-resume-render`.
 Its `production` environment must have:
 
 - A deployment branch rule for `main` only.
-- `Datanerdbytes` as required reviewer. Self-review is permitted for this
+- The repository owner as required reviewer. Self-review is permitted for this
   single-owner repository.
 - An environment secret named `VERCEL_TOKEN`, created by the owner in Vercel,
-  scoped to the `datanerdbytes-4121` team, with an appropriate expiry.
-- An environment secret named `MIGRATION_DATABASE_URL` containing the API's
-  production Neon application database URL. Keep it synchronized when rotating
-  the API's `DATABASE_URL`; Vercel Secret values are unavailable in pulled settings.
+  scoped to the `quantum-data1` team, with an appropriate expiry.
+- The API project's production `DATABASE_URL` in Vercel (the existing Neon
+  pooled URL, `postgresql+psycopg://` scheme). The deploy workflow does not run
+  migrations; apply any new Alembic revisions to that database separately
+  before approving a release that needs them.
 
 Create the token at <https://vercel.com/account/settings/tokens> and save it
 through GitHub's environment settings. Do not paste it into chat, commit it,
@@ -53,10 +53,10 @@ The workflow contains public project identifiers:
 
 | Target   | Working directory                        | Vercel project ID                  |
 | -------- | ---------------------------------------- | ---------------------------------- |
-| Frontend | repository root (Vercel root `apps/web`) | `prj_WO8baqdRYXxlA5aayCSvRggsmu53` |
-| Backend  | `apps/api`                               | `prj_3sln5uC4QRmNGwwxQN3dCKFiNbSZ` |
+| Frontend | repository root (Vercel root `apps/web`) | `prj_VXii6uwjoJQEVC3vxKNENSa7hEjk` |
+| Backend  | `apps/api`                               | `prj_zCARYAVtSKyajyNtlApkIu54eg1b` |
 
-Both use organization `team_aWWXAsZiAMPGuRFGhIqQyyFA`. Application secrets
+Both use organization `team_IQsWOL4NBtX0MYo8KKz1AcS3`. Application secrets
 remain in Vercel. `vercel pull` downloads settings into the runner's ignored
 `.vercel` directories; these files are never uploaded as workflow artifacts.
 The deployment token is supplied only to authenticated deployment steps.
@@ -74,17 +74,19 @@ deployments. Automatic Git deployments never release to production: the root
 whose Git builds start at the repository root and cannot find the FastAPI
 entrypoint under `apps/api`, and `apps/web/vercel.json` disables only the `main`
 branch for the frontend so previews keep working. Keep these settings in place;
-without them a commit could be released before the checks above pass, and a
-backend release would skip the migration step. Routine production changes
-should go through this workflow rather than a direct local CLI deployment.
+without them a commit could be released before the checks above pass.
+Routine production changes should go through this workflow rather than a
+direct local CLI deployment.
 
 ## Database changes and recovery
 
-The pipeline tests migrations against disposable PostgreSQL, then applies committed
-migrations to the production application database through its guarded deployment
-step after environment approval. Review schema changes and arrange a backup before
-approving that job. Keep old and new application versions compatible during the
-rollout; production data is never seeded automatically.
+The pipeline tests migrations against disposable PostgreSQL. It does not apply
+migrations to production: the shared Neon database is already migrated, so run
+`uv run alembic upgrade head` from `apps/api` against the production database
+separately before approving a release that needs new schema changes. Review
+schema changes and arrange a backup before doing so. Keep old and new
+application versions compatible during the rollout; production data is never
+seeded automatically.
 
 These are two independent Vercel projects; promotion is not atomic. Staging
 failures leave the live domains unchanged. If promotion or the final live checks
@@ -102,8 +104,8 @@ an alternative to the workflow. Report missing workflow support before proceedin
 
 ```bash
 node --test scripts/tests/deployment-smoke.test.mjs
-node scripts/deployment-smoke.mjs api https://online-portfolio-api-datanerdbytes-4121.vercel.app
-node scripts/deployment-smoke.mjs web https://online-portfolio-datanerdbytes-4121.vercel.app
+node scripts/deployment-smoke.mjs api https://online-resume-api.vercel.app
+node scripts/deployment-smoke.mjs web https://online-resume-web.vercel.app
 ```
 
 The last two commands require a Vercel-authenticated CLI and make no data writes.
@@ -112,13 +114,10 @@ Workflow runs and their results are available in the repository's Actions tab.
 
 ## Publication schema rollout
 
-The GitHub Actions production job applies committed Alembic migrations after
-building both applications and before staged smoke checks and promotion.
-`scripts/migrate-production.py` reads `MIGRATION_DATABASE_URL` from the protected
-GitHub production environment, requires GitHub Actions on `main`, and checks that
-it targets `onlineportfoliodb` on Neon. Standard PostgreSQL URLs are normalized to
-the pinned psycopg driver. A configuration-only check runs before either build;
-it never connects or migrates. Credentials and raw driver errors are never printed.
+Migrations are applied separately against the production Neon database (see
+"Database changes and recovery" above), never by the deploy workflow itself.
+`scripts/migrate-production.py` remains available as a guarded manual migration
+helper; it is not invoked by CI.
 
 Migration `84ac7d2e19f0` snapshots existing public portfolios while preserving the
 original editable rows and media. It briefly locks content tables against writes

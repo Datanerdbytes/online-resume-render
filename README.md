@@ -229,27 +229,23 @@ docker compose down      # Stop it; preserve the named data volume
 
 `docker compose down -v` also deletes the local PostgreSQL volume and its data. Use it only when you intend to discard that development database.
 
-## Render deployment
+## Vercel deployment
 
-This copy of the repository deploys to Render instead of Vercel; the original
-`Datanerdbytes/online-portfolio` repository and its Vercel projects are
-untouched. The [Render deployment guide](docs/render-deployment.md) covers the
-Blueprint services, the one-time dashboard configuration and environment
-variables, the Neon Auth trusted-origins change, deployment verification, and
-the free-plan limits.
-
-## Vercel frontend deployment
-
-Historical reference for the original hosting this copy was cloned from; this
-copy deploys to Render (see above).
+Production deploys to Vercel through the gated GitHub Actions workflow (see
+[docs/deployment.md](docs/deployment.md)): on `main`, after all checks pass and
+the `production` environment is approved, the workflow builds both Vercel
+projects (`online-resume-web` and `online-resume-api` under `quantum-data1`),
+smoke-checks the staged deployments, then promotes API first, frontend second.
+The earlier Render deployment is retained as a historical record in
+[docs/render-deployment.md](docs/render-deployment.md).
 
 Routine production releases use the [GitHub Actions deployment workflow](docs/deployment.md).
 It requires all frontend, backend, PostgreSQL integration, and repository checks
 to pass before staging and checking both apps, then promoting their production
 deployments. The direct CLI commands below are for manual recovery and setup.
 
-The frontend is deployed to the Vercel project `online-portfolio` under
-`datanerdbytes-4121`. Its project settings use the Next.js preset, Node.js 24.x,
+The frontend is deployed to the Vercel project `online-resume-web` under
+`quantum-data1`. Its project settings use the Next.js preset, Node.js 24.x,
 and `apps/web` as the root directory. The install command is:
 
 ```bash
@@ -259,12 +255,12 @@ cd ../.. && HUSKY=0 npm ci --include=dev --workspaces --include-workspace-root
 To deploy from the repository root with the Vercel CLI:
 
 ```bash
-vercel link --project online-portfolio --scope datanerdbytes-4121 --yes
-vercel project inspect --non-interactive --scope datanerdbytes-4121
-vercel deploy --prod --yes --scope datanerdbytes-4121
+vercel link --project online-resume-web --scope quantum-data1 --yes
+vercel project inspect --non-interactive --scope quantum-data1
+vercel deploy --prod --yes --scope quantum-data1
 ```
 
-The frontend connects to the separate `online-portfolio-api` Vercel project
+The frontend connects to the separate `online-resume-api` Vercel project
 through server-only `API_BASE_URL`. Neon PostgreSQL stores the application data.
 The checked-in resume remains an outage fallback. Local environment files are
 excluded from uploads through `.vercelignore`.
@@ -275,9 +271,9 @@ The API deploys from `apps/api`, using Python 3.12, the FastAPI preset, and
 `app.main:app` as its entry point. Run these commands from `apps/api`:
 
 ```bash
-vercel link --project online-portfolio-api --scope datanerdbytes-4121 --yes
-vercel project inspect --non-interactive --scope datanerdbytes-4121
-vercel deploy --prod --yes --scope datanerdbytes-4121
+vercel link --project online-resume-api --scope quantum-data1 --yes
+vercel project inspect --non-interactive --scope quantum-data1
+vercel deploy --prod --yes --scope quantum-data1
 ```
 
 Configure these production variables in the API project: `DATABASE_URL`
