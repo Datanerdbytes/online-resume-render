@@ -51,11 +51,12 @@ class Settings(BaseSettings):
     OWNER_USERNAME: str | None = None
     OWNER_PASSWORD_HASH: str | None = None
 
-    # Resume import remains off until the hosted model passes evaluation.
+    # Resume import remains off until explicitly enabled with an OpenRouter key.
     RESUME_IMPORT_ENABLED: bool = False
     RESUME_IMPORT_LOCAL_PREVIEW: bool = False
-    NVIDIA_API_KEY: str | None = None
-    NVIDIA_MODEL: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    OPENROUTER_API_KEY: str | None = None
+    OPENROUTER_MODEL: str = "meta-llama/llama-3.3-70b-instruct:free"
+    OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
 
     # GitHub README sync
     GITHUB_PAT: str | None = None

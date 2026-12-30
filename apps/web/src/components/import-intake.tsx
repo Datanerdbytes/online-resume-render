@@ -106,10 +106,10 @@ export function ImportIntake({
             className="mt-1 size-5 shrink-0 cursor-pointer disabled:cursor-not-allowed"
           />
           <span>
-            I agree to send the extracted resume text to NVIDIA for mapping and
-            optional writing suggestions for narrative fields. This app discards
-            the uploaded file after processing. NVIDIA’s own data policies
-            apply. Nothing is saved to my resume until I confirm.
+            I agree to send the extracted resume text to OpenRouter for mapping
+            and optional writing suggestions for narrative fields. This app
+            discards the uploaded file after processing. OpenRouter’s own data
+            policies apply. Nothing is saved to my resume until I confirm.
           </span>
         </label>
         {context.can_read_locally && !reviewing && (
@@ -133,8 +133,9 @@ export function ImportIntake({
             </Button>
             {!context.enabled && (
               <p className="text-sm text-muted-foreground">
-                Resume import is currently disabled. Configure NVIDIA_API_KEY
-                and RESUME_IMPORT_ENABLED on the backend to enable AI mapping.
+                Resume import is currently disabled. Configure
+                OPENROUTER_API_KEY and RESUME_IMPORT_ENABLED on the backend to
+                enable AI mapping.
               </p>
             )}
             {analyzing && (
@@ -157,7 +158,7 @@ export function ImportIntake({
           </h2>
           <p>
             Check the reading order and details below. Nothing has been mapped,
-            saved, or sent to NVIDIA.
+            saved, or sent to OpenRouter.
           </p>
           <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded border p-3 text-sm">
             {localText}

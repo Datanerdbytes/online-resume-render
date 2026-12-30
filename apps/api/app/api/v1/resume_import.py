@@ -29,7 +29,7 @@ router = APIRouter(route_class=AuthRoute, tags=["resume import"])
 
 
 def require_import():
-    if not settings.RESUME_IMPORT_ENABLED or not settings.NVIDIA_API_KEY:
+    if not settings.RESUME_IMPORT_ENABLED or not settings.OPENROUTER_API_KEY:
         raise HTTPException(
             503, "Resume import is unavailable. You can still use the manual editor."
         )
@@ -44,7 +44,7 @@ def analyze(
 ):
     require_import()
     if not consent:
-        raise HTTPException(400, "Consent is required before sending resume text to NVIDIA.")
+        raise HTTPException(400, "Consent is required before sending resume text to OpenRouter.")
     extension = Path(file.filename or "").suffix.lower()
     if extension == ".text":
         extension = ".txt"
@@ -138,7 +138,7 @@ def context(
                 mode="json"
             ),
             "status": status_for(tenant, owner, publication).model_dump(mode="json"),
-            "enabled": bool(settings.RESUME_IMPORT_ENABLED and settings.NVIDIA_API_KEY),
+            "enabled": bool(settings.RESUME_IMPORT_ENABLED and settings.OPENROUTER_API_KEY),
             "can_read_locally": bool(
                 settings.RESUME_IMPORT_LOCAL_PREVIEW and not os.environ.get("VERCEL")
             ),

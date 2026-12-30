@@ -35,7 +35,7 @@ def mock_provider(
 
     def respond(req):
         payload = json.loads(req.content)
-        assert payload["chat_template_kwargs"]["enable_thinking"] is False
+        assert "chat_template_kwargs" not in payload
         assert (
             payload["response_format"]["json_schema"]["schema"]["properties"]["text"]["maxLength"]
             == limit

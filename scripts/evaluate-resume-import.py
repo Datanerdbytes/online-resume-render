@@ -17,12 +17,12 @@ def main():
     parser.add_argument(
         "--live",
         action="store_true",
-        help="Consent to send synthetic fixtures to NVIDIA",
+        help="Consent to send synthetic fixtures to OpenRouter",
     )
     args = parser.parse_args()
-    if not args.live or not settings.NVIDIA_API_KEY:
+    if not args.live or not settings.OPENROUTER_API_KEY:
         parser.error(
-            "Requires --live and server-only NVIDIA_API_KEY. Do not pass a key as an argument."
+            "Requires --live and server-only OPENROUTER_API_KEY. Do not pass a key as an argument."
         )
     failures = 0
     for name, expected in [

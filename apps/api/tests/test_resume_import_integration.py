@@ -23,7 +23,7 @@ from tests.test_resume_extraction import docx, proposal
 @pytest.fixture
 def enabled(monkeypatch):
     monkeypatch.setattr(settings, "RESUME_IMPORT_ENABLED", True)
-    monkeypatch.setattr(settings, "NVIDIA_API_KEY", "test-only")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "test-only")
 
 
 def apply(client, headers, revision, changes, key=None):
