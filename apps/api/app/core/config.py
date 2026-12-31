@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 from typing import Literal
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -55,8 +56,20 @@ class Settings(BaseSettings):
     RESUME_IMPORT_ENABLED: bool = False
     RESUME_IMPORT_LOCAL_PREVIEW: bool = False
     OPENROUTER_API_KEY: str | None = None
-    OPENROUTER_MODEL: str = "meta-llama/llama-3.3-70b-instruct:free"
+    # The ":free" Llama 3.3 70B variant was retired by OpenRouter (404); the
+    # paid variant of the same model is the default. It lists structured
+    # output support on every endpoint.
+    OPENROUTER_MODEL: str = "meta-llama/llama-3.3-70b-instruct"
     OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
+
+    @field_validator("OPENROUTER_MODEL", mode="after")
+    @classmethod
+    def _retired_free_model(cls, value: str) -> str:
+        # Deployments configured from the old .env.example still hold the
+        # retired free-variant id, which OpenRouter now answers with 404.
+        if value.strip() == "meta-llama/llama-3.3-70b-instruct:free":
+            return "meta-llama/llama-3.3-70b-instruct"
+        return value
 
     # GitHub README sync
     GITHUB_PAT: str | None = None

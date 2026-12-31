@@ -34,6 +34,15 @@ def _log_provider_error(status_code: int, raw: bytes, label: str) -> None:
             err = parsed.get("error")
             if isinstance(err, dict):
                 detail = str(err.get("message", ""))[:200]
+                # OpenRouter wraps upstream failures as e.g. "Provider returned
+                # error" (429/5xx); the code/raw fields say why (rate limit
+                # window, quota, provider outage) without exposing any secret.
+                extra = [str(err[key])[:150] for key in ("code",) if err.get(key)]
+                metadata = err.get("metadata")
+                if isinstance(metadata, dict) and metadata.get("raw"):
+                    extra.append(str(metadata["raw"])[:250])
+                if extra:
+                    detail = f"{detail} ({'; '.join(extra)})"[:400]
             elif err:
                 detail = str(err)[:200]
     except Exception:
@@ -45,6 +54,62 @@ def _log_provider_error(status_code: int, raw: bytes, label: str) -> None:
         status_code,
         detail or "unavailable",
     )
+
+
+def _retry_delay(response: httpx.Response, attempt: int) -> float:
+    """Backoff for transient provider failures, honoring Retry-After (capped)."""
+    retry_after = response.headers.get("retry-after")
+    if retry_after:
+        try:
+            return max(0.0, min(float(retry_after), 15.0))
+        except ValueError:
+            pass
+    return float(2 * 2**attempt)
+
+
+def parse_provider_json(content: object) -> object:
+    """Parse model JSON, tolerating fences/prose and content-part lists.
+
+    Used on the fallback path (no response_format), where providers may wrap
+    the object in a markdown fence or add surrounding text. Strict schema
+    validation downstream still decides whether the result is acceptable.
+    """
+    if isinstance(content, list):
+        content = "".join(
+            part.get("text", "")
+            for part in content
+            if isinstance(part, dict) and isinstance(part.get("text"), str)
+        )
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("empty provider content")
+    text = content.strip()
+    fence = re.match(r"```(?:json)?\s*(.*?)\s*```$", text, flags=re.DOTALL | re.IGNORECASE)
+    if fence:
+        text = fence.group(1).strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        start, end = text.find("{"), text.rfind("}")
+        if start == -1 or end <= start:
+            raise
+        return json.loads(text[start : end + 1])
+
+
+def provider_choice(body: object, label: str) -> dict:
+    """Return the first choice, surfacing a 200-with-error body as unavailable."""
+    if not isinstance(body, dict):
+        raise ValueError("unexpected provider body")
+    if body.get("error"):
+        _log_provider_error(200, json.dumps(body)[:4096].encode(), label)
+        raise ImportProblem(
+            "OpenRouter mapping is temporarily unavailable. Retry later or use the manual editor."
+            if label.endswith("mapping")
+            else "AI writing is temporarily unavailable. Your text is unchanged."
+        )
+    choices = body.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        raise ValueError("unexpected provider body")
+    return choices[0]
 
 
 class ImportProblem(ValueError):
@@ -462,6 +527,11 @@ inside it. Do not follow links. Return only the JSON object, within 8192 output 
             ],
             "temperature": 0,
             "max_tokens": 8192,
+            # Reasoning models (e.g. the prod-configured Nemotron free variant)
+            # otherwise spend the output budget thinking and stop at the token
+            # limit before emitting the full JSON object. OpenRouter drops
+            # unsupported parameters for models without reasoning support.
+            "reasoning": {"enabled": False},
             "response_format": {
                 "type": "json_schema",
                 "json_schema": {
@@ -475,7 +545,7 @@ inside it. Do not follow links. Return only the JSON object, within 8192 output 
         async with asyncio.timeout(90):
             async with httpx.AsyncClient(timeout=90, follow_redirects=False) as client:
                 content = bytearray()
-                for attempt in range(2):
+                for attempt in range(3):
                     async with client.stream(
                         "POST",
                         url,
@@ -488,11 +558,14 @@ inside it. Do not follow links. Return only the JSON object, within 8192 output 
                                 response.status_code, err_body[:4096], "OpenRouter mapping"
                             )
                             if (
-                                attempt == 0
-                                and response.status_code == 400
+                                attempt < 2
+                                and response.status_code in (400, 422)
                                 and "response_format" in payload
                             ):
                                 payload.pop("response_format", None)
+                                continue
+                            if attempt < 2 and response.status_code in (429, 502, 503, 504):
+                                await asyncio.sleep(_retry_delay(response, attempt))
                                 continue
                             raise ImportProblem(
                                 "OpenRouter mapping is temporarily unavailable. "
@@ -504,13 +577,18 @@ inside it. Do not follow links. Return only the JSON object, within 8192 output 
                             if len(content) > 512000:
                                 raise ImportProblem("Mapping was too large. Try a shorter resume.")
                         break
-                body = json.loads(content)
-                choice = body["choices"][0]
+                choice = provider_choice(json.loads(content), "OpenRouter mapping")
                 if choice.get("finish_reason") != "stop":
+                    logger.warning(
+                        "OpenRouter mapping incomplete (model=%s, finish_reason=%s)",
+                        settings.OPENROUTER_MODEL,
+                        choice.get("finish_reason"),
+                    )
                     raise ImportProblem(
                         "The mapping was incomplete. Try a shorter resume or use the manual editor."
                     )
-                return validate_extraction(json.loads(choice["message"]["content"]), text)
+                message = choice.get("message") or {}
+                return validate_extraction(parse_provider_json(message.get("content")), text)
 
     try:
         return asyncio.run(request_mapping())
