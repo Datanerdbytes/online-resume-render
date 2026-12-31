@@ -9,9 +9,10 @@ import { ThemeToggle } from "@/components/theme-toggle";
  * The signed-in owner's published portfolio lives at /u/<owner_id>; "/"
  * serves whoever PUBLIC_PORTFOLIO_USER_ID selects, which may be nobody
  * (404) or a different tenant. Resolve the identity when available and
- * fall back to "/" for anonymous visitors.
+ * fall back to "/" for anonymous visitors. Already on the owner's /u page,
+ * link back to "/" instead so the click is not a no-op self-link.
  */
-function usePersonalPortfolioHref(): string {
+function usePersonalPortfolioHref(pathname: string): string {
   const [href, setHref] = useState("/");
   useEffect(() => {
     let cancelled = false;
@@ -28,7 +29,7 @@ function usePersonalPortfolioHref(): string {
             ? String(identity.owner_id)
             : "";
         if (!cancelled && /^[a-zA-Z0-9-]{1,128}$/.test(ownerId)) {
-          setHref(`/u/${ownerId}`);
+          setHref(pathname === `/u/${ownerId}` ? "/" : `/u/${ownerId}`);
         }
       } catch {
         // Keep the "/" fallback; the link label still reads correctly there.
@@ -37,7 +38,7 @@ function usePersonalPortfolioHref(): string {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [pathname]);
   return href;
 }
 
@@ -52,7 +53,7 @@ export function SiteFrame({
   defaultFooter: ReactNode;
 }) {
   const pathname = usePathname();
-  const personalPortfolioHref = usePersonalPortfolioHref();
+  const personalPortfolioHref = usePersonalPortfolioHref(pathname);
   const builderPage = pathname === "/build-your-portfolio";
   const editorPage = pathname === "/admin" || pathname.startsWith("/admin/");
   const accountPage =
