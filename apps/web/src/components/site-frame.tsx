@@ -1,9 +1,45 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
+
+/**
+ * The signed-in owner's published portfolio lives at /u/<owner_id>; "/"
+ * serves whoever PUBLIC_PORTFOLIO_USER_ID selects, which may be nobody
+ * (404) or a different tenant. Resolve the identity when available and
+ * fall back to "/" for anonymous visitors.
+ */
+function usePersonalPortfolioHref(): string {
+  const [href, setHref] = useState("/");
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch("/api/auth/me", {
+          cache: "no-store",
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!response.ok) return;
+        const identity: unknown = await response.json();
+        const ownerId =
+          identity && typeof identity === "object" && "owner_id" in identity
+            ? String(identity.owner_id)
+            : "";
+        if (!cancelled && /^[a-zA-Z0-9-]{1,128}$/.test(ownerId)) {
+          setHref(`/u/${ownerId}`);
+        }
+      } catch {
+        // Keep the "/" fallback; the link label still reads correctly there.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return href;
+}
 
 /** Account pages must not inherit the default portfolio owner's identity. */
 export function SiteFrame({
@@ -16,6 +52,7 @@ export function SiteFrame({
   defaultFooter: ReactNode;
 }) {
   const pathname = usePathname();
+  const personalPortfolioHref = usePersonalPortfolioHref();
   const builderPage = pathname === "/build-your-portfolio";
   const editorPage = pathname === "/admin" || pathname.startsWith("/admin/");
   const accountPage =
@@ -67,7 +104,9 @@ export function SiteFrame({
               </>
             ) : (
               <>
-                <Link href="/">View personal portfolio</Link>
+                <Link href={personalPortfolioHref}>
+                  View personal portfolio
+                </Link>
                 {builderPage ? (
                   <Link href="/auth/signin">Sign in</Link>
                 ) : (
@@ -95,7 +134,7 @@ export function SiteFrame({
           <footer className="site-footer">
             <div className="content-width footer-inner">
               <p>Public portfolios. Personal editing access.</p>
-              <Link href="/">View personal portfolio</Link>
+              <Link href={personalPortfolioHref}>View personal portfolio</Link>
             </div>
           </footer>
         ) : (
