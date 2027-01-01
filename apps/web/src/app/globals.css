@@ -744,7 +744,8 @@ button {
 }
 
 .portrait-wrap {
-  --portrait-radius: 999px 999px 16px 16px;
+  /* Square corners (was an arched top); aspect ratio stays 4 / 5 below. */
+  --portrait-radius: 0px;
   position: relative;
   max-width: 420px;
   margin-left: auto;
