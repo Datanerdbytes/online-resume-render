@@ -5,6 +5,7 @@ export type PortfolioStatus = {
   revision: number;
   published_at: string | null;
   profile_complete: boolean;
+  has_name: boolean;
   has_work: boolean;
 };
 
@@ -20,6 +21,7 @@ export function isPortfolioStatus(value: unknown): value is PortfolioStatus {
     row.revision >= 0 &&
     (row.published_at === null || typeof row.published_at === "string") &&
     typeof row.profile_complete === "boolean" &&
+    typeof row.has_name === "boolean" &&
     typeof row.has_work === "boolean"
   );
 }

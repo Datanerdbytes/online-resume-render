@@ -43,7 +43,9 @@ export function ResumeDocument({ resume, projects, preview = false }: Props) {
         <div className="resume-doc-identity">
           <p className="resume-doc-kicker">Resume</p>
           <h1 className="resume-doc-name">{profile.name}</h1>
-          <p className="resume-doc-headline">{profile.headline}</p>
+          {profile.headline.trim() && (
+            <p className="resume-doc-headline">{profile.headline}</p>
+          )}
         </div>
         <ul className="resume-doc-contact">
           {contact.phone && (
@@ -91,8 +93,12 @@ export function ResumeDocument({ resume, projects, preview = false }: Props) {
             lazy={false}
           />
           <div>
-            <p className="resume-doc-intro">{profile.introduction}</p>
-            <p className="resume-doc-about">{profile.about}</p>
+            {profile.introduction.trim() && (
+              <p className="resume-doc-intro">{profile.introduction}</p>
+            )}
+            {profile.about.trim() && (
+              <p className="resume-doc-about">{profile.about}</p>
+            )}
           </div>
         </div>
       </section>
@@ -285,7 +291,8 @@ export function ResumeDocument({ resume, projects, preview = false }: Props) {
 
       <footer className="resume-doc-footer">
         <p>
-          {profile.name} · {profile.headline}
+          {profile.name}
+          {profile.headline.trim() ? ` · ${profile.headline}` : ""}
         </p>
         {links.length > 0 && (
           <p className="resume-doc-footer-links">

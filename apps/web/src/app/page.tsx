@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { isAbsoluteHttpUrl } from "@/lib/resume";
 import {
@@ -70,7 +70,10 @@ export default async function Home() {
     getAboutState(null),
     getContactState(null),
   ]);
-  if (about.status === "missing") notFound();
+  // No published default portfolio (PUBLIC_PORTFOLIO_USER_ID tenant): land
+  // on the app landing page instead of a dead-end 404. Every signed-in
+  // user's own portfolio remains reachable at /u/<owner_id>.
+  if (about.status === "missing") redirect("/build-your-portfolio");
   if (about.status !== "ok")
     return (
       <p className="content-width py-16" role="alert">

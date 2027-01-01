@@ -16,6 +16,7 @@ import {
   issues,
   makeReview,
   missingProfileFields,
+  missingSuggestedProfileFields,
   type Review,
 } from "@/lib/resume-review";
 
@@ -354,6 +355,9 @@ export function useImportFlow(
   const changes = changesForSave(reviews);
   const problems = context ? reviews.flatMap((r) => issues(r, context)) : [];
   const missing = context ? missingProfileFields(context, reviews) : [];
+  const missingSuggested = context
+    ? missingSuggestedProfileFields(context, reviews)
+    : [];
 
   async function save() {
     if (active.current || stale || !changes.length || problems.length) return;
@@ -455,6 +459,7 @@ export function useImportFlow(
     changes,
     problems,
     missing,
+    missingSuggested,
     update,
     bulkUpdate,
     readLocally,

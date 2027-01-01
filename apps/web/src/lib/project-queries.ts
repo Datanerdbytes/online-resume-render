@@ -72,7 +72,7 @@ export const PORTFOLIO_STATUS_QUERY_KEY = ["portfolio-status"];
 export function publicationFailure(status: number): string {
   switch (status) {
     case 400:
-      return "Add your name, headline, and introduction in the profile step before publishing. Your draft is saved.";
+      return "Add your name in the profile step before publishing. Your draft is saved.";
     case 409:
       return "Your draft changed while publishing. Refresh this preview, then publish the latest saved version.";
     case 401:

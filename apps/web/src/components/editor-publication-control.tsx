@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Spinner } from "@/components/ui/spinner";
 import {
   publicationFailure,
@@ -28,15 +29,19 @@ export function EditorPublicationControl({
   const status = usePortfolioStatus();
   const publish = usePublishPortfolio();
   const [publishing, setPublishing] = useState(false);
+  const [confirmPublish, setConfirmPublish] = useState(false);
   const [error, setError] = useState("");
 
   const data = status.data ?? null;
   const blocked = reviewing || savePending || publishing;
-  const missingProfile = data != null && !data.profile_complete;
+  // Only a missing name blocks publishing. Blank headline/introduction
+  // (profile_complete false) warns via a confirm dialog instead.
+  const missingName = data != null && !data.has_name;
+  const incompleteProfile = data != null && !data.profile_complete;
   const canPublish =
     data != null &&
     !blocked &&
-    !missingProfile &&
+    !missingName &&
     (!data.is_published || data.has_unpublished_changes);
 
   // One decode of the publication state drives both the status dot and its
@@ -61,6 +66,7 @@ export function EditorPublicationControl({
 
   async function publishNow() {
     if (!data || !canPublish) return;
+    setConfirmPublish(false);
     setPublishing(true);
     setError("");
     try {
@@ -100,16 +106,22 @@ export function EditorPublicationControl({
             />
             <span className="font-medium">{publication?.label}</span>
           </span>
-          {missingProfile && (
+          {missingName && (
             <p className="text-muted-foreground">
               Publishing needs your{" "}
               <Link
                 href="/admin/resume?step=profile"
                 className="underline underline-offset-2"
               >
-                name, headline, and introduction
+                name
               </Link>
               .
+            </p>
+          )}
+          {!missingName && incompleteProfile && (
+            <p className="text-muted-foreground">
+              Your headline and introduction are blank, so the public page will
+              omit them until you add them.
             </p>
           )}
           {reviewing && (
@@ -122,9 +134,15 @@ export function EditorPublicationControl({
               <Button
                 size="sm"
                 disabled={!canPublish}
-                onClick={() => void publishNow()}
+                onClick={() => {
+                  if (incompleteProfile && data?.has_name) {
+                    setConfirmPublish(true);
+                  } else {
+                    void publishNow();
+                  }
+                }}
                 aria-describedby={
-                  missingProfile ? "publish-blocked-reason" : undefined
+                  missingName ? "publish-blocked-reason" : undefined
                 }
               >
                 {publishing ? (
@@ -143,11 +161,24 @@ export function EditorPublicationControl({
               <Link href="/admin/preview">Preview</Link>
             </Button>
           </div>
-          {missingProfile && (
+          {missingName && (
             <p id="publish-blocked-reason" className="sr-only">
-              Add your name, headline, and introduction before publishing.
+              Add your name before publishing.
             </p>
           )}
+          <ConfirmDialog
+            open={confirmPublish}
+            title="Publish with a blank headline and introduction?"
+            description="Visitors will see your name and saved sections, but no headline or introduction until you add them. Your draft stays editable after publishing."
+            confirmLabel="Publish anyway"
+            pendingLabel="Publishing…"
+            cancelLabel="Keep editing"
+            pending={publishing}
+            onConfirm={() => void publishNow()}
+            onCancel={() => {
+              if (!publishing) setConfirmPublish(false);
+            }}
+          />
         </>
       ) : null}
       {error && (
