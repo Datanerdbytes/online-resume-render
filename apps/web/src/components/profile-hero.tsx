@@ -37,9 +37,13 @@ export function ProfileHero({
           <h1 id="intro-heading" className="hero-name">
             {profile.name}
           </h1>
-          <p className="hero-headline">{profile.headline}</p>
+          {profile.headline.trim() && (
+            <p className="hero-headline">{profile.headline}</p>
+          )}
           <SocialLinks links={links} className="hero-socials" />
-          <p className="hero-description">{profile.introduction}</p>
+          {profile.introduction.trim() && (
+            <p className="hero-description">{profile.introduction}</p>
+          )}
           <div className="hero-actions">
             <Button asChild size="lg" className="hero-button">
               <a href={contactHref}>Get in touch</a>

@@ -40,6 +40,7 @@ class PortfolioStatus(BaseModel):
     revision: int
     published_at: datetime | None
     profile_complete: bool
+    has_name: bool
     has_work: bool
 
 
@@ -49,6 +50,12 @@ def owner_id(authorization: str | None = Header(None), db: Session = Depends(get
 
 def status_for(db: Session, owner: str, publication: PortfolioPublication) -> PortfolioStatus:
     profile = db.scalar(select(Profile).where(Profile.user_id == owner))
+    # profile_complete is a completeness indicator (name + headline +
+    # introduction). Publishing only requires a name: headline/introduction
+    # are narrative fields a resume may legitimately not state, and the
+    # public rendering omits blank ones. The editor warns before publish
+    # when they are blank instead of blocking.
+    has_name = bool(profile and profile.name.strip())
     complete = bool(
         profile
         and all((profile.name.strip(), profile.headline.strip(), profile.introduction.strip()))
@@ -64,6 +71,7 @@ def status_for(db: Session, owner: str, publication: PortfolioPublication) -> Po
         revision=publication.draft_revision,
         published_at=publication.published_at,
         profile_complete=complete,
+        has_name=has_name,
         has_work=bool(projects or experience),
     )
 
@@ -93,8 +101,8 @@ def publish(
         raise HTTPException(409, "Your draft changed. Refresh the preview before publishing.")
     previous_images: set[str] = set()
     if action == "publish":
-        if not status_for(db, owner, publication).profile_complete:
-            raise HTTPException(400, "Add your name, headline, and introduction before publishing.")
+        if not status_for(db, owner, publication).has_name:
+            raise HTTPException(400, "Add your name before publishing.")
         if not publication.snapshot_owner_id:
             publication.snapshot_owner_id = new_snapshot_owner(db)
         else:

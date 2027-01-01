@@ -163,22 +163,18 @@ idle minutes, and Render's wake handshake can fail (`503` with
 cron-job.org pinger above only covers the API. Add a second cron-job.org job
 titled "keep-alive web" that requests
 `https://online-resume-web.onrender.com/healthz` every 10 minutes so the web
-service also stays awake. The `API keep-alive` GitHub Actions workflow (below)
-pings both services as a backup.
+service also stays awake.
 
 Two always-on free services use about 1440 instance-hours/month against the
 750-hour shared pool. If keeping both warm exhausts the pool before the month
 resets, either accept cold starts (and rely on the wake retry above) or upgrade
 the web service to a paid compute plan so it never hibernates.
 
-`API keep-alive` (`.github/workflows/api-keep-alive.yml`) is retained as a
-dormant backup pinger with the same 10-minute schedule; it warms the API via
-`/api/v1/health` and the web service via `/healthz`. GitHub's scheduler
-never created runs for it (verified across several schedule slots with the
-workflow `active`, matching an open GitHub platform report), so it should
-not be relied upon — but its manual "Run workflow" dispatch works and is
-useful for testing. If cron-job.org ever goes away, re-enable or replace
-its jobs there; the pinned URLs above are the only values needed.
+The former GitHub Actions keep-alive workflow (`.github/workflows/api-keep-alive.yml`)
+was removed on 2027-01-01: both services now run on Vercel (serverless, no
+hibernation spin-down), so neither it nor the cron-job.org Render pingers
+above are needed anymore. Delete the cron-job.org jobs in that dashboard;
+nothing in this repo pings on a schedule.
 
 ## Differences from the original repository
 

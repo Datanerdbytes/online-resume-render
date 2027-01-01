@@ -315,8 +315,9 @@ review saved changes at `/admin/preview`. Only publishing makes changes public.
 contact information. The optional verification recovery link stays on sign-in
 because this project uses Neon's shared email sender.
 
-Publishing requires a name, headline, and introduction. Experience and projects
-are optional. Saving an open form is separate from publishing: preview and publish
+Publishing requires a name. Headline and introduction are optional (the
+editor warns when they are blank, and blank ones are omitted from the public
+page). Experience and projects are optional. Saving an open form is separate from publishing: preview and publish
 include only saved changes. A stale preview returns a conflict rather than silently
 publishing a changed draft. Unpublish retains the draft and hides public routes.
 

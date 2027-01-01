@@ -330,8 +330,9 @@ test("changesForSave keeps only active selections and nulls singleton targets", 
 
 test("missingProfileFields tracks publish-critical fields and proposals", () => {
   const empty = context();
-  assert.deepEqual(plain(review.missingProfileFields(empty, [])), [
-    "name",
+  // Only the name blocks publishing; headline/introduction are suggested.
+  assert.deepEqual(plain(review.missingProfileFields(empty, [])), ["name"]);
+  assert.deepEqual(plain(review.missingSuggestedProfileFields(empty, [])), [
     "headline",
     "introduction",
   ]);
@@ -359,9 +360,11 @@ test("missingProfileFields tracks publish-critical fields and proposals", () => 
     },
   });
   const proposal = active("profile", { headline: "Engineer" }, partial);
-  assert.deepEqual(plain(review.missingProfileFields(partial, [proposal])), [
-    "introduction",
-  ]);
+  assert.deepEqual(plain(review.missingProfileFields(partial, [proposal])), []);
+  assert.deepEqual(
+    plain(review.missingSuggestedProfileFields(partial, [proposal])),
+    ["introduction"]
+  );
 });
 
 test("effectiveEntries merges accepted values and appends proposed entries", () => {
@@ -406,7 +409,7 @@ test("sectionSummary distinguishes empty, optional, complete, and needs-details"
     review.sectionSummary(empty, "profile", []).status,
     "needs-details"
   );
-  assert.equal(review.sectionSummary(empty, "profile", []).missingRequired, 3);
+  assert.equal(review.sectionSummary(empty, "profile", []).missingRequired, 1);
   assert.equal(
     review.sectionSummary(empty, "review", []).status,
     "needs-details"

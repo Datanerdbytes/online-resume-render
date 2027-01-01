@@ -200,11 +200,16 @@ export function changesForSave(reviews: Review[]): Change[] {
     }));
 }
 
-export const PUBLISH_REQUIRED = ["name", "headline", "introduction"];
+/** Only the name blocks publishing; headline/introduction may stay blank. */
+export const PUBLISH_REQUIRED = ["name"] as const;
 
-export function missingProfileFields(
+/** Narrative fields whose absence warns (but does not block) publishing. */
+export const PROFILE_SUGGESTED_FIELDS = ["headline", "introduction"] as const;
+
+function missingFields(
   context: ImportContext,
-  reviews: Review[]
+  reviews: Review[],
+  fields: readonly string[]
 ): string[] {
   const profile = {
     ...(context.resume.profile ?? {}),
@@ -215,7 +220,21 @@ export function missingProfileFields(
         .map(selectedValues)
     ),
   };
-  return PUBLISH_REQUIRED.filter((k) => !display(profile[k]).trim());
+  return fields.filter((k) => !display(profile[k]).trim());
+}
+
+export function missingProfileFields(
+  context: ImportContext,
+  reviews: Review[]
+): string[] {
+  return missingFields(context, reviews, PUBLISH_REQUIRED);
+}
+
+export function missingSuggestedProfileFields(
+  context: ImportContext,
+  reviews: Review[]
+): string[] {
+  return missingFields(context, reviews, PROFILE_SUGGESTED_FIELDS);
 }
 
 export type EffectiveEntry = Entry & { proposed?: boolean };

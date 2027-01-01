@@ -15,6 +15,7 @@ function loadControls(fetch, initialRevision = 3, overrides = {}) {
     revision: initialRevision,
     published_at: null,
     profile_complete: true,
+    has_name: true,
     has_work: true,
     ...overrides,
   };
@@ -109,6 +110,7 @@ test("preview publishes the latest revision after an import advanced it", async 
           revision: 7,
           published_at: null,
           profile_complete: true,
+          has_name: true,
           has_work: true,
         });
       sent.push(JSON.parse(_init.body).revision);
@@ -119,6 +121,7 @@ test("preview publishes the latest revision after an import advanced it", async 
         revision: 7,
         published_at: "2026-12-10T00:00:00Z",
         profile_complete: true,
+        has_name: true,
         has_work: true,
       });
     }
@@ -127,7 +130,7 @@ test("preview publishes the latest revision after an import advanced it", async 
   assert.deepEqual(JSON.parse(JSON.stringify(publishedRevisions)), [7]);
 });
 
-test("preview stops before publishing when the latest profile is incomplete", async () => {
+test("preview stops before publishing when the latest profile has no name", async () => {
   const { view, publishedRevisions } = loadControls(
     async (url, _init, sent) => {
       if (url === "/api/portfolio")
@@ -138,6 +141,7 @@ test("preview stops before publishing when the latest profile is incomplete", as
           revision: 7,
           published_at: null,
           profile_complete: false,
+          has_name: false,
           has_work: true,
         });
       sent.push("unexpected publish");

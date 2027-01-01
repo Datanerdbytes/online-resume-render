@@ -35,6 +35,7 @@ import {
   includeReadyReview,
   issues,
   label,
+  PROFILE_SUGGESTED_FIELDS,
   sectionSummary,
   skipMatchedReview,
   type Review,
@@ -59,11 +60,12 @@ import {
 } from "@/lib/resume-wizard";
 import { useImportFlow } from "@/lib/use-import-flow";
 
-const PUBLISH_FIELDS = ["name", "headline", "introduction"] as const;
+// Only the name blocks publishing; headline/introduction warn instead.
+const PUBLISH_FIELDS = ["name"] as const;
 
 const descriptions: Record<Step, string> = {
   profile:
-    "Start with your name, headline, and introduction. These are required before publishing.",
+    "Start with your name. Headline and introduction are optional but recommended.",
   skills: "Group the tools and strengths you want people to see.",
   projects: "Show what you have built and how it works.",
   experience: "Add the roles that shaped your work.",
@@ -177,6 +179,11 @@ export function ResumeWizard({
   const publishMissing = reviewing
     ? flow.missing
     : PUBLISH_FIELDS.filter((key) => !display(data?.profile?.[key]).trim());
+  const publishSuggested = reviewing
+    ? flow.missingSuggested
+    : PROFILE_SUGGESTED_FIELDS.filter(
+        (key) => !display(data?.profile?.[key]).trim()
+      );
 
   // One guard for every exit: in-wizard navigation, top-nav links, browser
   // back, and tab close. Armed for both manual unsaved edits and an open
@@ -394,6 +401,12 @@ export function ResumeWizard({
         {value === "profile" && publishMissing.length > 0 && (
           <p>Publishing also needs: {publishMissing.map(label).join(", ")}.</p>
         )}
+        {value === "profile" && publishSuggested.length > 0 && (
+          <p>
+            Optional for now: {publishSuggested.map(label).join(", ")} is blank
+            — you can publish without it and add it later.
+          </p>
+        )}
       </EditorNotice>
     );
   }
@@ -500,15 +513,18 @@ export function ResumeWizard({
             <strong>Required before publishing:</strong>{" "}
             {publishMissing.length
               ? publishMissing.map(label).join(", ")
-              : "your name, headline, and introduction are complete."}{" "}
+              : "your name is present."}{" "}
             You can save a partial draft.
+            {publishSuggested.length > 0 &&
+              " Headline and introduction are optional and can be added later."}
           </p>
           {stepReviews("profile").length ? (
             reviewPanels("profile")
           ) : (
             <EditorEmptyState>
               No profile details were detected. Save whatever was found, then
-              complete your name, headline, and introduction in this step.
+              add your name in this step (headline and introduction are
+              optional).
             </EditorEmptyState>
           )}
         </>
@@ -549,8 +565,10 @@ export function ResumeWizard({
           <strong>Required before publishing:</strong>{" "}
           {publishMissing.length
             ? publishMissing.map(label).join(", ")
-            : "your name, headline, and introduction are complete."}{" "}
+            : "your name is present."}{" "}
           You can save a partial draft.
+          {publishSuggested.length > 0 &&
+            " Headline and introduction are optional and can be added later."}
         </p>
         <div className="space-y-1">
           <div>
@@ -729,8 +747,10 @@ export function ResumeWizard({
             <strong>Required before publishing:</strong>{" "}
             {publishMissing.length
               ? `${publishMissing.map(label).join(", ")} still missing.`
-              : "your name, headline, and introduction are complete."}{" "}
+              : "your name is present."}{" "}
             You can save a partial draft.
+            {publishSuggested.length > 0 &&
+              " Headline and introduction are optional and can be added later."}
           </p>
           <ul className="list-disc pl-5 text-sm">
             {STEPS.filter((value) => value !== "review").map((value) => {
@@ -811,7 +831,7 @@ export function ResumeWizard({
       );
     const savedProfile =
       publishMissing.length === 0
-        ? "Your name, headline, and introduction are complete."
+        ? "Your name is present."
         : publishMissing.map(label).join(", ");
     return (
       <section className={`space-y-4 ${editorPanelClass} p-5 sm:p-6`}>
@@ -833,7 +853,9 @@ export function ResumeWizard({
           <strong>Required before publishing:</strong> {savedProfile}{" "}
           {publishMissing.length > 0
             ? "You can keep a partial draft and complete these later."
-            : "Your draft is ready to preview."}
+            : publishSuggested.length > 0
+              ? "Headline and introduction are optional — your draft is ready to preview and publish."
+              : "Your draft is ready to preview."}
         </p>
         <ul className="list-disc pl-5 text-sm">
           {STEPS.filter((value) => value !== "review").map((value) => {

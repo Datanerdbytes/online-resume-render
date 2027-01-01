@@ -122,11 +122,7 @@ async function backendFailureDetail(
   if (response.status !== 400) return null;
   try {
     const body: unknown = await response.json();
-    if (
-      isRecord(body) &&
-      body.detail ===
-        "Add your name, headline, and introduction before publishing."
-    )
+    if (isRecord(body) && body.detail === "Add your name before publishing.")
       return body.detail;
   } catch {
     // Keep the generic validation response for non-JSON upstream errors.

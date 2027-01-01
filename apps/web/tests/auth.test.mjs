@@ -1674,6 +1674,7 @@ const publicationState = {
   revision: 3,
   published_at: "2026-10-24T00:00:00Z",
   profile_complete: true,
+  has_name: true,
   has_work: false,
 };
 
@@ -1762,10 +1763,7 @@ test("stale publication conflicts preserve their retryable status and hide upstr
 
 test("publication surfaces only the actionable profile validation detail", async () => {
   for (const [upstreamDetail, expected] of [
-    [
-      "Add your name, headline, and introduction before publishing.",
-      "Add your name, headline, and introduction before publishing.",
-    ],
+    ["Add your name before publishing.", "Add your name before publishing."],
     ["private database details", "Invalid request"],
   ]) {
     const h = harness({

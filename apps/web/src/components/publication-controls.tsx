@@ -15,6 +15,7 @@ export function PublicationControls({ initial }: { initial: PortfolioStatus }) {
   const [status, setStatus] = useState(initial);
   const [pending, setPending] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [confirmPublish, setConfirmPublish] = useState(false);
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
   const active = useRef(false);
@@ -44,7 +45,7 @@ export function PublicationControls({ initial }: { initial: PortfolioStatus }) {
           "We couldn’t confirm publication. Refresh to check its status."
         );
       setStatus(latest);
-      if (action === "publish" && !latest.profile_complete)
+      if (action === "publish" && !latest.has_name)
         throw new Error(publicationFailure(400));
       const response = await fetch(`/api/portfolio/${action}`, {
         method: "POST",
@@ -66,6 +67,7 @@ export function PublicationControls({ initial }: { initial: PortfolioStatus }) {
         );
       setStatus(data);
       setConfirm(false);
+      setConfirmPublish(false);
       setMessage(
         action === "publish"
           ? "Your saved portfolio is now published. You can share its public link."
@@ -104,24 +106,42 @@ export function PublicationControls({ initial }: { initial: PortfolioStatus }) {
         This preview includes saved changes. Save any open editor forms before
         publishing.
       </p>
-      {!status.profile_complete && (
+      {!status.has_name ? (
         <p className="text-sm">
-          Add your name, headline, and introduction in{" "}
+          Add your name in{" "}
           <Link className="underline" href="/admin/resume">
             Resume
           </Link>{" "}
           before publishing.
         </p>
+      ) : (
+        !status.profile_complete && (
+          <p className="text-sm">
+            Your headline and introduction are blank, so the public page will
+            omit them for now. You can add them later in{" "}
+            <Link className="underline" href="/admin/resume">
+              Resume
+            </Link>{" "}
+            — publishing is still allowed.
+          </p>
+        )
       )}
       <div className="flex flex-wrap gap-3">
         <Button
           size="lg"
           disabled={
             pending ||
-            !status.profile_complete ||
+            !status.has_name ||
             (status.is_published && !status.has_unpublished_changes)
           }
-          onClick={() => void update("publish")}
+          onClick={() => {
+            // Blank headline/introduction publishes with a warning, not a block.
+            if (status.has_name && !status.profile_complete) {
+              setConfirmPublish(true);
+            } else {
+              void update("publish");
+            }
+          }}
         >
           {pending
             ? "Updating…"
@@ -168,6 +188,19 @@ export function PublicationControls({ initial }: { initial: PortfolioStatus }) {
         onConfirm={() => void update("unpublish")}
         onCancel={() => {
           if (!pending) setConfirm(false);
+        }}
+      />
+      <ConfirmDialog
+        open={confirmPublish}
+        title="Publish with a blank headline and introduction?"
+        description="Visitors will see your name and saved sections, but no headline or introduction until you add them. Your draft stays editable after publishing."
+        confirmLabel="Publish anyway"
+        pendingLabel="Publishing…"
+        cancelLabel="Keep editing"
+        pending={pending}
+        onConfirm={() => void update("publish")}
+        onCancel={() => {
+          if (!pending) setConfirmPublish(false);
         }}
       />
     </section>

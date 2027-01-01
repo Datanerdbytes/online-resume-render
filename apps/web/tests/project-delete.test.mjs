@@ -248,6 +248,7 @@ function portfolioStatus() {
     revision: 4,
     published_at: "2026-11-12T00:00:00.000Z",
     profile_complete: true,
+    has_name: true,
     has_work: true,
   };
 }
@@ -281,8 +282,8 @@ test("publication errors stay sanitized and map to retryable guidance", async ()
     ],
     [
       400,
-      "Add your name, headline, and introduction before publishing.",
-      "Add your name, headline, and introduction in the profile step before publishing. Your draft is saved.",
+      "Add your name before publishing.",
+      "Add your name in the profile step before publishing. Your draft is saved.",
     ],
     [
       502,
